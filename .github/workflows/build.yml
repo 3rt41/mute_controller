@@ -23,22 +23,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: MuteController-Setup
-      - name: tmp stress
-        shell: pwsh
-        run: |
-          Start-Process .\MuteController-Setup.exe /S -Wait
-          $e="$env:LOCALAPPDATA\Programs\MuteController\MuteController.exe"; $l="$env:APPDATA\MuteController\log.txt"
-          $end=(Get-Date).AddSeconds(100); $i=0; $bad=0
-          while ((Get-Date) -lt $end) {
-            $i++; Remove-Item $l -ErrorAction Ignore
-            $a=Start-Process $e -PassThru; Start-Sleep -Milliseconds (500 + 700*($i%6))
-            $t=[Diagnostics.Stopwatch]::StartNew(); $q=Start-Process $e '--quit' -PassThru; $null=$q.WaitForExit(15000)
-            "STRESS $i ms=$($t.ElapsedMilliseconds) code=$($q.ExitCode) exited=$($a.HasExited)"
-            if ($q.ExitCode -ne 0 -or $t.ElapsedMilliseconds -gt 3000) { $bad++; Get-Content $l | % { "STRESS   $_" }; "STRESS   threads: " + (($a.Threads | group WaitReason | % { "$($_.Name)=$($_.Count)" }) -join ' ') }
-            if (-not $a.HasExited) { $a.Kill(); $a.WaitForExit() }
-            if ($bad -ge 4) { break }
-          }
-          "STRESS totale $i lenti/falliti $bad"
       - name: Install, self-test, upgrade, uninstall
         shell: pwsh
         run: installer/test.ps1

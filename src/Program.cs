@@ -23,7 +23,7 @@ namespace MuteController
             {
                 if (!first) { MessageBox.Show("Mute Controller è già attivo: cerca l'icona vicino all'orologio."); return 0; }
                 Application.EnableVisualStyles();
-                using (var app = new TrayApp()) { Log.Write("T loop"); Application.Run(app); Log.Write("T fine loop"); } Log.Write("T fine main");
+                using (var app = new TrayApp()) Application.Run(app);
                 return 0;
             }
         }
@@ -51,7 +51,8 @@ namespace MuteController
         const int CallEndGraceMs = 10000;     // cambio cuffie o breve riapertura del mic: la call non è finita
         const string OffHook = "hid:000B:0020", OnHook = "hid:000B:0020:off";
         const int CallStartMs = 3000;         // entrando in call anche l'app di call può sganciare
-        const int EchoMs = DebounceMs;               // reazioni immediate alla nostra segnalazione, non pressioni
+        const int EchoMs = 400;               // reazioni immediate alla nostra segnalazione, non pressioni
+        const int OffHookEchoMs = 1000;       // lo sgancio di conferma può tardare: se ne scarta uno solo
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
         readonly Control ui = new Control();
@@ -65,13 +66,12 @@ namespace MuteController
         readonly System.Windows.Forms.Timer learnTimeout = new System.Windows.Forms.Timer { Interval = 20000 };
 
         readonly EventWaitHandle quit = new EventWaitHandle(false, EventResetMode.AutoReset, Program.QuitEvent);
-        readonly RegisteredWaitHandle quitWait; // senza riferimento il GC annullerebbe l'attesa
 
         readonly SessionWatcher watcher = new SessionWatcher();
         MediaSession session;
         VolumeWatcher volume;
         CallControl call;
-        long echoUntil;
+        long echoUntil, offHookEchoUntil;
         Diagnosis diagnosis;
         int reclaims, micChanges;
         string lastOwner;
@@ -86,7 +86,6 @@ namespace MuteController
         {
             ui.CreateControl();
             _ = ui.Handle;
-            Log.Write("T ctor");
             keyboard = new KeyboardHook(id => OnButton(id, "tastiera"));
             raw = new RawButtons(id => OnButton(id, "HID"));
 
@@ -108,7 +107,7 @@ namespace MuteController
             menu.Items.Add("Esci", null, (s, e) => ExitThread());
             tray.ContextMenuStrip = menu;
 
-            quitWait = ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => { Log.Write("T segnale"); ui.BeginInvoke((Action)ExitThread); }, null, -1, true);
+            ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => ui.BeginInvoke((Action)ExitThread), null, -1, true);
 
             learnTimeout.Tick += (s, e) => { StopLearning(); osd.Say("Nessun pulsante ricevuto", Color.DimGray); };
             poll.Tick += (s, e) => Poll();
@@ -191,7 +190,7 @@ namespace MuteController
             // Pagina telephony: le pressioni arrivano alternate, sgancio e riaggancio; valgono entrambe.
             bool phone = call != null && call.Found &&
                 (id == OffHook || id == OnHook || id == "hid:000B:0021" || id == "hid:000B:002F");
-            if (phone && clock.ElapsedMilliseconds < echoUntil)
+            if (phone && IsEcho(id))
             {
                 Task.Run(() => Log.Write("Risposta delle cuffie alla segnalazione: " + id));
                 return false;
@@ -218,17 +217,36 @@ namespace MuteController
             return true;
         }
 
+        bool IsEcho(string id)
+        {
+            long now = clock.ElapsedMilliseconds;
+            if (now < echoUntil)
+            {
+                if (id == OffHook && now > lastPress) offHookEchoUntil = 0; // conferma già arrivata
+                return true;
+            }
+            if (id != OffHook || now >= offHookEchoUntil) return false;
+            offHookEchoUntil = 0;
+            return true;
+        }
+
+        void ExpectEcho(int ms)
+        {
+            echoUntil = clock.ElapsedMilliseconds + ms;
+            offHookEchoUntil = Math.Max(echoUntil, clock.ElapsedMilliseconds + OffHookEchoMs);
+        }
+
         async void RenewCall()
         {
             var current = call;
-            echoUntil = clock.ElapsedMilliseconds + EchoMs;
+            ExpectEcho(EchoMs);
             try { await Task.Run(() => current.Renew()); }
             catch (Exception e) { Log.Write("Segnalazione call: " + e.Message); }
         }
 
         async void StartCall(CallControl control)
         {
-            echoUntil = clock.ElapsedMilliseconds + CallStartMs;
+            ExpectEcho(CallStartMs);
             try { await Task.Run(() => control.Start()); }
             catch (Exception e) { Log.Write("Segnalazione call: " + e.Message); }
         }
@@ -383,21 +401,12 @@ namespace MuteController
         protected override void ExitThreadCore()
         {
             poll.Stop();
-            Log.Write("T fase 1");
-            quitWait.Unregister(null);
-            Log.Write("T fase 2");
             tray.Visible = false;
-            Log.Write("T fase 3");
             keyboard.Dispose();
-            Log.Write("T fase 4");
             raw.Dispose();
-            Log.Write("T fase 5");
             session?.Dispose();
-            Log.Write("T fase 6");
             volume?.Dispose();
-            Log.Write("T fase 7");
             call?.Dispose();
-            Log.Write("T fase 8");
             // Mai lasciare il microfono muto senza l'app che lo segnala.
             try { Task.Run(() => Audio.RestoreMuted()).Wait(3000); }
             catch (AggregateException e) { Log.Write("Ripristino microfono: " + e.InnerException?.Message); }
