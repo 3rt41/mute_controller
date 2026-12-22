@@ -3,7 +3,7 @@
 App per Windows 10/11 che, con le CMF Buds Pro 2 connesse via Bluetooth, usa la **rotella del case** per **attivare e disattivare il microfono durante le call**. Due modi:
 
 - **uno scatto e subito uno indietro** (entro un secondo e mezzo): il volume torna dov'era. Se è già al massimo, parti girando verso il basso;
-- **una pressione**, se le cuffie la inviano al PC anche in call.
+- **una pressione** della rotella, anche con il microfono delle cuffie in uso.
 
 - Agisce solo sul microfono: l'audio di sistema e il volume non vengono toccati.
 - Funziona con qualsiasi app di call (Teams, Zoom, Meet…), perché agisce sul microfono a livello di Windows. Per questo l'icona del microfono *dentro* l'app di call può restare "attiva".
@@ -21,7 +21,7 @@ A fine call (dopo 10 secondi senza app che usano il microfono) il microfono torn
 ## Se la pressione non fa nulla
 
 - Usa lo scatto avanti e indietro: non dipende dalla pressione.
-- **Pressione in modalità telefono (sperimentale)**, nel menu, dichiara la call alle cuffie e usa il loro comando telefonico come toggle. Un'app di call che gestisce lo stesso comando potrebbe invece chiudere la call: provala prima in una call di prova e, se succede, disattivala.
+- **Pressione in modalità telefono**, nel menu, dichiara la call alle cuffie e usa il loro comando telefonico come toggle. Un'app di call che gestisce lo stesso comando potrebbe invece chiudere la call: provala prima in una call di prova e, se succede, disattivala.
 - Tasto destro sull'icona → **Diagnosi rotella…**: due prove da 15 secondi che dicono se la pressione arriva al PC, se la riceve un'altra app o se le cuffie non la inviano quando il microfono è in uso.
 - Se in call le cuffie non inviano la pressione, si può provare a tenerle in modalità musica: `control printers` → proprietà delle cuffie → *Servizi* → togli **Telefonia mani libere**, ricollega le cuffie e in call usa il microfono del PC (quello delle cuffie non sarà disponibile). Soluzione non ancora verificata.
 - Se arriva un pulsante diverso da play/pausa: **Impara pulsante…**.

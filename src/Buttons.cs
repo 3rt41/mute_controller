@@ -126,9 +126,16 @@ namespace MuteController
                 pressed.TryGetValue(key, out var before);
                 var now = new HashSet<uint>(usages.Take(n));
                 pressed[key] = now;
+                bool telephony = IsTelephony(device);
+                if (telephony)
+                {
+                    var bytes = new byte[length];
+                    Marshal.Copy(report, bytes, 0, length);
+                    Log.Write("Comando telefonico: " + BitConverter.ToString(bytes));
+                }
                 foreach (uint u in now) if (before == null || !before.Contains(u)) onButton(Describe(u));
                 // Lo sgancio (hook switch) è uno stato, non un impulso: conta anche il rilascio.
-                bool wasOffHook = before != null ? before.Contains(HookSwitch) : now.Count == 0 && IsTelephony(device);
+                bool wasOffHook = before != null ? before.Contains(HookSwitch) : now.Count == 0 && telephony;
                 if (wasOffHook && !now.Contains(HookSwitch)) onButton("hid:000B:0020:off");
             }
             finally { Marshal.FreeHGlobal(data); }
