@@ -51,8 +51,7 @@ namespace MuteController
         const int CallEndGraceMs = 10000;     // cambio cuffie o breve riapertura del mic: la call non è finita
         const string OffHook = "hid:000B:0020", OnHook = "hid:000B:0020:off";
         const int CallStartMs = 3000;         // entrando in call anche l'app di call può sganciare
-        const int EchoMs = 400;               // reazioni immediate alla nostra segnalazione, non pressioni
-        const int OffHookEchoMs = 1000;       // lo sgancio di conferma può tardare: se ne scarta uno solo
+        const int EchoMs = DebounceMs;               // reazioni immediate alla nostra segnalazione, non pressioni
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
         readonly Control ui = new Control();
@@ -71,7 +70,7 @@ namespace MuteController
         MediaSession session;
         VolumeWatcher volume;
         CallControl call;
-        long echoUntil, offHookEchoUntil;
+        long echoUntil;
         Diagnosis diagnosis;
         int reclaims, micChanges;
         string lastOwner;
@@ -190,7 +189,7 @@ namespace MuteController
             // Pagina telephony: le pressioni arrivano alternate, sgancio e riaggancio; valgono entrambe.
             bool phone = call != null && call.Found &&
                 (id == OffHook || id == OnHook || id == "hid:000B:0021" || id == "hid:000B:002F");
-            if (phone && IsEcho(id))
+            if (phone && clock.ElapsedMilliseconds < echoUntil)
             {
                 Task.Run(() => Log.Write("Risposta delle cuffie alla segnalazione: " + id));
                 return false;
@@ -217,36 +216,17 @@ namespace MuteController
             return true;
         }
 
-        bool IsEcho(string id)
-        {
-            long now = clock.ElapsedMilliseconds;
-            if (now < echoUntil)
-            {
-                if (id == OffHook && now > lastPress) offHookEchoUntil = 0; // conferma già arrivata
-                return true;
-            }
-            if (id != OffHook || now >= offHookEchoUntil) return false;
-            offHookEchoUntil = 0;
-            return true;
-        }
-
-        void ExpectEcho(int ms)
-        {
-            echoUntil = clock.ElapsedMilliseconds + ms;
-            offHookEchoUntil = Math.Max(echoUntil, clock.ElapsedMilliseconds + OffHookEchoMs);
-        }
-
         async void RenewCall()
         {
             var current = call;
-            ExpectEcho(EchoMs);
+            echoUntil = clock.ElapsedMilliseconds + EchoMs;
             try { await Task.Run(() => current.Renew()); }
             catch (Exception e) { Log.Write("Segnalazione call: " + e.Message); }
         }
 
         async void StartCall(CallControl control)
         {
-            ExpectEcho(CallStartMs);
+            echoUntil = clock.ElapsedMilliseconds + CallStartMs;
             try { await Task.Run(() => control.Start()); }
             catch (Exception e) { Log.Write("Segnalazione call: " + e.Message); }
         }
