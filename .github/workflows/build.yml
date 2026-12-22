@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2]
+        n: [1, 2, 3, 4, 5, 6]
     runs-on: windows-latest
     timeout-minutes: 10
     steps:

@@ -4,7 +4,6 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Media;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -22,25 +21,19 @@ namespace MuteController
             if (args.Length == 1 && args[0] == "--quit") return QuitRunning();
             using (new Mutex(true, "MuteController.SingleInstance", out bool first))
             {
-                if (!first) { MessageBox.Show("Mute Controller è già attivo: cerca l'icona vicino all'orologio."); return 0; }
+                if (!first)
+                {
+                    // Già attivo: la copia in esecuzione mostra il registro, questa finisce subito.
+                    if (EventWaitHandle.TryOpenExisting(ShowEvent, out var show)) using (show) show.Set();
+                    return 0;
+                }
                 Application.EnableVisualStyles();
-                Application.Run(new TrayApp());
-                Log.Write("Chiusura completata");
-                Terminate();
+                using (var app = new TrayApp()) Application.Run(app);
                 return 0;
             }
         }
 
-        /// <summary>
-        /// Fine immediata, a pulizia già fatta: lo smontaggio di .NET e dei componenti audio può
-        /// bloccarsi, e un processo rimasto appeso impedirebbe gli aggiornamenti.
-        /// </summary>
-        public static void Terminate() => TerminateProcess(GetCurrentProcess(), 0);
-
-        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
-        [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr process, uint code);
-
-        public const string QuitEvent = "MuteController.Quit";
+        public const string QuitEvent = "MuteController.Quit", ShowEvent = "MuteController.Show";
 
         /// <summary>
         /// Usato dall'installer: chiude l'app in modo pulito (il microfono torna attivo)
@@ -83,7 +76,8 @@ namespace MuteController
         readonly System.Windows.Forms.Timer learnTimeout = new System.Windows.Forms.Timer { Interval = 20000 };
 
         readonly EventWaitHandle quit = new EventWaitHandle(false, EventResetMode.AutoReset, Program.QuitEvent);
-        readonly RegisteredWaitHandle quitWait;
+        readonly EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowEvent);
+        readonly RegisteredWaitHandle quitWait, showWait;
 
         readonly SessionWatcher watcher = new SessionWatcher();
         MediaSession session;
@@ -130,7 +124,8 @@ namespace MuteController
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += (s, e) => ShowLive();
 
-            quitWait = ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => QuitRequested(), null, -1, true);
+            quitWait = ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => ui.BeginInvoke((Action)ExitThread), null, -1, true);
+            showWait = ThreadPool.RegisterWaitForSingleObject(show, (s, t) => ui.BeginInvoke((Action)ShowLive), null, -1, false);
 
             learnTimeout.Tick += (s, e) => { StopLearning(); osd.Say("Nessun pulsante ricevuto", Color.DimGray); };
             poll.Tick += (s, e) => Poll();
@@ -139,17 +134,6 @@ namespace MuteController
             Refresh();
             tray.Visible = true;
             Poll();
-        }
-
-        /// <summary>L'installer attende la chiusura: se il thread UI non risponde si esce lo stesso, a microfono attivo.</summary>
-        void QuitRequested()
-        {
-            Log.Write("Chiusura richiesta dall'installer");
-            ui.BeginInvoke((Action)ExitThread);
-            Thread.Sleep(5000); // thread in background: a chiusura normale il processo è già finito
-            Log.Write("Chiusura forzata");
-            Task.Run(() => Audio.RestoreMuted()).Wait(3000);
-            Program.Terminate();
         }
 
         async void Poll()

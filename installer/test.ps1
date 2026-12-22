@@ -7,7 +7,7 @@ $uninst = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MuteControl
 $lnk = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Mute Controller.lnk"
 function Check($ok, $what) { if ($ok) { "OK   $what" } else { throw "FAIL $what" } }
 function Run($file, $arguments) {
-  $p = Start-Process $file $arguments -PassThru
+  $p = if ($arguments) { Start-Process $file $arguments -PassThru } else { Start-Process $file -PassThru }
   if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "timeout: $file $arguments" }
   $p.ExitCode
 }
@@ -21,9 +21,12 @@ $code = Run $exe @('--selftest', 'result.txt')
 Get-Content result.txt
 Check ($code -eq 0) 'self-test'
 
+# Windows puo aver gia avviato l'app (avvio automatico): il test deve partire da zero.
+$null = Run $exe '--quit'
 $app = Start-Process $exe -PassThru
 Start-Sleep 4
 Check (-not $app.HasExited) 'app in esecuzione'
+Check ((Run $exe @()) -eq 0) 'secondo avvio esce subito'
 Remove-ItemProperty $run MuteController
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $code = Run .\MuteController-Setup.exe '/S'
