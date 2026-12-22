@@ -10,7 +10,7 @@ namespace MuteController
     /// Sessione multimediale silenziosa. Windows consegna play/pausa delle cuffie Bluetooth
     /// alla sessione in riproduzione, spesso senza generare alcun tasto: durante la call
     /// quella sessione siamo noi, quindi riceviamo la pressione al posto del player musicale.
-    /// Schema (sessione sempre aperta, ripresa sul posto, stato speculare) ispirato a
+    /// Schema (sessione sempre aperta, stato speculare) ispirato a
     /// Dial Control, https://github.com/Yuvraj675/dial-control (MIT).
     /// </summary>
     sealed class MediaSession : IDisposable
@@ -22,7 +22,7 @@ namespace MuteController
         public MediaSession(Action<string> onButton)
         {
             this.onButton = onButton;
-            // Mai riscriverlo: può essere ancora aperto dalla sessione precedente.
+            // Mai riscriverlo: resta bloccato dalla sessione appena chiusa e la riapertura fallirebbe.
             string path = Path.Combine(Settings.Folder, "silence10.wav");
             if (!File.Exists(path)) File.WriteAllBytes(path, Wav.Tone(0, 10000));
 
@@ -39,24 +39,6 @@ namespace MuteController
             player.Source = MediaSource.CreateFromUri(new Uri(path));
             player.Play();
             controls.PlaybackStatus = MediaPlaybackStatus.Playing;
-        }
-
-        /// <summary>Torna la sessione corrente dopo che un'altra app ha preso i pulsanti.</summary>
-        public void Reclaim()
-        {
-            controls.PlaybackStatus = MediaPlaybackStatus.Paused;
-            player.Pause();
-            player.Play();
-            controls.PlaybackStatus = MediaPlaybackStatus.Playing;
-        }
-
-        public void Try(int how)
-        {
-            void Set(MediaPlaybackStatus st) => controls.PlaybackStatus = st;
-            if (how == 0) { Reclaim(); return; }
-            if (how == 1 || how == 2) { Set(MediaPlaybackStatus.Paused); player.Pause(); System.Threading.Thread.Sleep(how == 1 ? 150 : 600); player.Play(); Set(MediaPlaybackStatus.Playing); return; }
-            if (how == 3) { controls.IsEnabled = false; System.Threading.Thread.Sleep(150); controls.IsEnabled = true; Set(MediaPlaybackStatus.Playing); controls.DisplayUpdater.Update(); return; }
-            if (how == 4) { Set(MediaPlaybackStatus.Stopped); System.Threading.Thread.Sleep(150); Set(MediaPlaybackStatus.Playing); }
         }
 
         void Pressed(SystemMediaTransportControls s, SystemMediaTransportControlsButtonPressedEventArgs e)

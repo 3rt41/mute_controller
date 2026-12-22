@@ -206,8 +206,7 @@ namespace MuteController
             if (watcher.CurrentIsOurs || (reclaims >= 5 && clock.ElapsedMilliseconds - lastReclaim < 10000)) return;
             reclaims++;
             lastReclaim = clock.ElapsedMilliseconds;
-            // Prima sul posto; se non basta si riapre.
-            if (reclaims % 3 != 0) { session.Reclaim(); return; }
+            // Riaprirla li riprende sempre; pausa e ripresa sulla stessa sessione solo a volte (misurato su Windows).
             session.Dispose();
             session = null;
             Refresh();
