@@ -10,6 +10,8 @@ namespace MuteController
         /// <summary>Un'app sta registrando dal microfono (= call in corso).</summary>
         public bool MicInUse;
         public bool HeadsetConnected;
+        /// <summary>Tutti i microfoni in uso sono disattivati, da noi o dalle cuffie stesse (HFP AT+VGM=0).</summary>
+        public bool MicOff;
     }
 
     /// <summary>Accesso a Core Audio. Va usato da thread MTA (thread pool).</summary>
@@ -31,8 +33,42 @@ namespace MuteController
                     if (!state.HeadsetConnected)
                         state.HeadsetConnected = Name(d).IndexOf(headsetName, StringComparison.OrdinalIgnoreCase) >= 0;
                 });
-                ForEachDevice(Capture, d => state.MicInUse |= HasActiveSession(d));
+                bool anyOn = false;
+                ForEachDevice(Capture, d =>
+                {
+                    if (!HasActiveSession(d)) return;
+                    state.MicInUse = true;
+                    anyOn |= WithVolume(d, v =>
+                    {
+                        Check(v.GetMute(out bool m));
+                        Check(v.GetVolume(out float level));
+                        return !m && level > 0;
+                    });
+                });
+                state.MicOff = state.MicInUse && !anyOn;
                 return state;
+            }
+        }
+
+        /// <summary>Volume e mute, lato ascolto e lato microfono, delle sole cuffie.</summary>
+        public static List<string> HeadsetLevels(string headsetName)
+        {
+            lock (Gate)
+            {
+                var levels = new List<string>();
+                foreach (int flow in new[] { Render, Capture })
+                    ForEachDevice(flow, d =>
+                    {
+                        string name = Name(d);
+                        if (name.IndexOf(headsetName, StringComparison.OrdinalIgnoreCase) < 0) return;
+                        levels.Add(WithVolume(d, v =>
+                        {
+                            Check(v.GetMute(out bool m));
+                            Check(v.GetVolume(out float level));
+                            return $"{(flow == Render ? "ascolto" : "microfono")} \"{name}\" volume {level:P0}{(m ? " MUTO" : "")}";
+                        }));
+                    });
+                return levels;
             }
         }
 
@@ -225,7 +261,7 @@ namespace MuteController
             [PreserveSig] int _4(float f, IntPtr c);
             [PreserveSig] int _5(float f, IntPtr c);
             [PreserveSig] int _6(out float f);
-            [PreserveSig] int _7(out float f);
+            [PreserveSig] int GetVolume(out float scalar);
             [PreserveSig] int _8(int ch, float f, IntPtr c);
             [PreserveSig] int _9(int ch, float f, IntPtr c);
             [PreserveSig] int _10(int ch, out float f);

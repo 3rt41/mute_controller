@@ -63,7 +63,11 @@ namespace MuteController
 
         readonly EventWaitHandle quit = new EventWaitHandle(false, EventResetMode.AutoReset, Program.QuitEvent);
 
+        readonly SessionWatcher watcher = new SessionWatcher();
         MediaSession session;
+        Diagnosis diagnosis;
+        int reclaims, micChanges;
+        string lastOwner;
         AudioState audio = new AudioState();
         bool polling, inCall, muted, learning, enabled = true, sessionBroken;
         readonly Stopwatch clock = Stopwatch.StartNew();
@@ -85,6 +89,7 @@ namespace MuteController
             menu.Items.Add(Check("Segnale acustico", Settings.Sounds, v => { Settings.Sounds = v; Settings.Save(); }));
             menu.Items.Add(Check("Avvia con Windows", AutoStart, v => AutoStart = v));
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Diagnosi rotella…", null, (s, e) => Diagnose());
             menu.Items.Add("Impara pulsante…", null, (s, e) => StartLearning());
             menu.Items.Add("Ripristina pulsanti predefiniti", null, (s, e) => Settings.ResetButtons());
             menu.Items.Add("Apri impostazioni (riavvia dopo la modifica)", null, (s, e) => Open(Settings.FilePath));
@@ -110,6 +115,7 @@ namespace MuteController
             polling = true;
             try
             {
+                int changesBefore = micChanges;
                 var next = await Task.Run(() => Audio.GetState(Settings.Headset));
                 if (next.HeadsetConnected != audio.HeadsetConnected)
                     Log.Write(next.HeadsetConnected ? "Cuffie connesse" : "Cuffie non connesse");
@@ -117,7 +123,7 @@ namespace MuteController
                 if (next.MicInUse)
                 {
                     lastMicUse = clock.ElapsedMilliseconds;
-                    if (!inCall) { inCall = true; Log.Write("Microfono in uso: call iniziata"); }
+                    if (!inCall) { inCall = true; reclaims = 0; lastOwner = null; Log.Write("Microfono in uso: call iniziata"); }
                 }
                 else if (inCall && clock.ElapsedMilliseconds - lastMicUse > CallEndGraceMs)
                 {
@@ -125,15 +131,57 @@ namespace MuteController
                     Log.Write("Call finita");
                     EndMute();
                 }
+                // Cambio non nostro (mute nativo delle cuffie, impostazioni di Windows): va mostrato lo stesso.
+                if (Armed && next.MicInUse && changesBefore == micChanges && next.MicOff != muted)
+                {
+                    muted = next.MicOff;
+                    Log.Write("Cambio dall'esterno: microfono " + (muted ? "DISATTIVATO" : "ATTIVATO"));
+                    Announce();
+                }
                 Refresh();
+                if (session != null && diagnosis == null) await KeepControl();
             }
             catch (Exception e) { Log.WriteOnce("Lettura audio: " + e.Message); }
             finally { polling = false; }
         }
 
+        /// <summary>
+        /// I pulsanti Bluetooth arrivano solo alla sessione "corrente". Se un'altra app
+        /// (browser, app di call) la prende durante la call, la nostra va riaperta.
+        /// </summary>
+        async Task KeepControl()
+        {
+            foreach (string change in await Task.Run(() => watcher.Poll())) Log.Write("Altra app: " + change);
+            if (session == null) return;
+            if (watcher.Current != lastOwner)
+            {
+                lastOwner = watcher.Current;
+                Log.Write("Pulsanti multimediali assegnati a: " + (lastOwner == "" ? "nessuno" : lastOwner));
+            }
+            if (watcher.CurrentIsOurs || reclaims >= 10) return; // limite: niente contesa infinita
+            reclaims++;
+            session.Dispose();
+            session = null;
+            Refresh();
+        }
+
+        void Diagnose()
+        {
+            if (diagnosis != null) { diagnosis.Activate(); return; }
+            diagnosis = new Diagnosis();
+            diagnosis.FormClosed += (s, e) => { diagnosis = null; Refresh(); };
+            Refresh();
+            diagnosis.Show();
+        }
+
         /// <summary>Sul thread UI. True = il tasto è nostro e non va passato alle altre app.</summary>
         bool OnButton(string id, string source)
         {
+            if (diagnosis != null)
+            {
+                ui.BeginInvoke((Action)(() => diagnosis?.OnButton(id, source)));
+                return id != "volume";
+            }
             if (id == "volume") return false;
             bool ours = learning || (Armed && Settings.Buttons.Contains(id));
             // Il log su disco non deve rallentare l'hook di tastiera.
@@ -152,14 +200,15 @@ namespace MuteController
 
         async void Toggle()
         {
+            micChanges++;
             try
             {
                 bool? result = await Task.Run(() => Audio.ToggleMute());
                 if (result == null) { osd.Say("Nessun microfono trovato", Color.DimGray); return; }
+                micChanges++;
                 muted = result.Value;
                 Log.Write(muted ? "Microfono DISATTIVATO" : "Microfono ATTIVATO");
-                osd.Say(muted ? "Microfono DISATTIVATO" : "Microfono ATTIVATO", muted ? Color.Firebrick : Color.SeaGreen);
-                if (Settings.Sounds) new SoundPlayer(new MemoryStream(Wav.Tone(muted ? 330 : 660, 130))).Play();
+                Announce();
                 Refresh();
             }
             catch (Exception e)
@@ -169,8 +218,15 @@ namespace MuteController
             }
         }
 
+        void Announce()
+        {
+            osd.Say(muted ? "Microfono DISATTIVATO" : "Microfono ATTIVATO", muted ? Color.Firebrick : Color.SeaGreen);
+            if (Settings.Sounds) new SoundPlayer(new MemoryStream(Wav.Tone(muted ? 330 : 660, 130))).Play();
+        }
+
         async void EndMute()
         {
+            micChanges++;
             muted = false;
             try { await Task.Run(() => Audio.RestoreMuted()); }
             catch (Exception e) { Log.Write("Ripristino microfono: " + e.Message); }
@@ -198,7 +254,7 @@ namespace MuteController
 
         void Refresh()
         {
-            bool wantSession = Armed || learning;
+            bool wantSession = Armed || learning || diagnosis != null;
             if (wantSession && session == null && !sessionBroken)
             {
                 try { session = new MediaSession(id => ui.BeginInvoke((Action)(() => OnButton(id, "sessione multimediale")))); }
