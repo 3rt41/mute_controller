@@ -24,7 +24,7 @@ A fine call (dopo 10 secondi senza app che usano il microfono) il microfono torn
 - **Pressione in modalità telefono**, nel menu, dichiara la call alle cuffie e usa il loro comando telefonico come toggle. Un'app di call che gestisce lo stesso comando potrebbe invece chiudere la call: provala prima in una call di prova e, se succede, disattivala.
 - Se le cuffie sono collegate anche al telefono, la pressione può andare al telefono: disattiva lì il Bluetooth e riprova.
 - **Registro in tempo reale** (doppio clic sull'icona): mostra ogni comando della rotella nel momento in cui arriva e cosa ne fa l'app. **Copia tutto** prepara il testo da incollare in una segnalazione.
-- Tasto destro sull'icona → **Diagnosi rotella…**: due prove da 15 secondi che dicono se la pressione arriva al PC, se la riceve un'altra app o se le cuffie non la inviano quando il microfono è in uso.
+- Tasto destro sull'icona → **Trova la pressione…**: chiede di premere a tempo, prova le quattro modalità di ascolto e salva quella in cui la rotella viene ricevuta. Se nessuna funziona, le cuffie non inviano la pressione con il microfono attivo: usa lo scatto avanti e indietro.
 - Se in call le cuffie non inviano la pressione, si può provare a tenerle in modalità musica: `control printers` → proprietà delle cuffie → *Servizi* → togli **Telefonia mani libere**, ricollega le cuffie e in call usa il microfono del PC (quello delle cuffie non sarà disponibile). Soluzione non ancora verificata.
 - Se arriva un pulsante diverso da play/pausa: **Impara pulsante…**.
 - Se hai rinominato le cuffie, correggi `headset=` in **Apri impostazioni**.

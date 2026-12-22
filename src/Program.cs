@@ -66,7 +66,10 @@ namespace MuteController
     {
         const int DebounceMs = 350;           // la stessa pressione può arrivare da più canali
         const int CallEndGraceMs = 10000;     // cambio cuffie o breve riapertura del mic: la call non è finita
-        const int CallEchoMs = 1200;          // reazioni delle cuffie alla nostra segnalazione, non pressioni
+        const string OffHook = "hid:000B:0020", OnHook = "hid:000B:0020:off";
+        const int CallStartMs = 3000;         // entrando in call anche l'app di call può sganciare
+        const int EchoMs = 400;               // reazioni immediate alla nostra segnalazione, non pressioni
+        const int OffHookEchoMs = 1500;       // lo sgancio di conferma arriva dopo: contarlo annullerebbe la pressione
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
         readonly Control ui = new Control();
@@ -86,8 +89,8 @@ namespace MuteController
         MediaSession session;
         VolumeWatcher volume;
         CallControl call;
-        long lastSignal;
-        Diagnosis diagnosis;
+        long echoUntil, offHookEchoUntil;
+        Calibration calibration;
         LiveLog live;
         int reclaims, micChanges;
         long lastReclaim;
@@ -106,17 +109,19 @@ namespace MuteController
             keyboard = new KeyboardHook(id => OnButton(id, "tastiera"));
             raw = new RawButtons(id => OnButton(id, "HID"));
 
+            var callItem = Check("Pressione in modalità telefono (sperimentale)", Settings.CallSignal, v => { Settings.CallSignal = v; Settings.Save(); Refresh(); });
             var menu = new ContextMenuStrip();
+            menu.Opening += (s, e) => callItem.Checked = Settings.CallSignal; // può averlo cambiato la ricerca
             menu.Items.Add(status);
             menu.Items.Add("Registro in tempo reale", null, (s, e) => ShowLive());
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Check("Attivo", enabled, v => { enabled = v; if (!v) EndMute(); Refresh(); }));
             menu.Items.Add(Check("Segnale acustico", Settings.Sounds, v => { Settings.Sounds = v; Settings.Save(); }));
             menu.Items.Add(Check("Rotella: scatto avanti e indietro", Settings.Gesture, v => { Settings.Gesture = v; Settings.Save(); Refresh(); }));
-            menu.Items.Add(Check("Pressione in modalità telefono (sperimentale)", Settings.CallSignal, v => { Settings.CallSignal = v; Settings.Save(); Refresh(); }));
+            menu.Items.Add(callItem);
             menu.Items.Add(Check("Avvia con Windows", AutoStart, v => AutoStart = v));
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Diagnosi rotella…", null, (s, e) => Diagnose());
+            menu.Items.Add("Trova la pressione…", null, (s, e) => Calibrate());
             menu.Items.Add("Impara pulsante…", null, (s, e) => StartLearning());
             menu.Items.Add("Ripristina pulsanti predefiniti", null, (s, e) => Settings.ResetButtons());
             menu.Items.Add("Apri impostazioni (riavvia dopo la modifica)", null, (s, e) => Open(Settings.FilePath));
@@ -177,7 +182,7 @@ namespace MuteController
                     Announce();
                 }
                 Refresh();
-                if (session != null && diagnosis == null) await KeepControl();
+                if (session != null && calibration == null) await KeepControl();
             }
             catch (Exception e) { Log.WriteOnce("Lettura audio: " + e.Message); }
             finally { polling = false; }
@@ -214,31 +219,31 @@ namespace MuteController
             Refresh();
         }
 
-        void Diagnose()
+        void Calibrate()
         {
-            if (diagnosis != null) { diagnosis.Activate(); return; }
-            diagnosis = new Diagnosis();
-            diagnosis.MicrophoneChanged += Refresh;
-            diagnosis.FormClosed += (s, e) => { diagnosis = null; Refresh(); };
+            if (calibration != null) { calibration.Activate(); return; }
+            calibration = new Calibration();
+            calibration.ModeChanged += Refresh;
+            calibration.FormClosed += (s, e) => { calibration = null; Refresh(); };
             Refresh();
-            diagnosis.Show();
+            calibration.Show();
         }
 
         /// <summary>Sul thread UI. True = il tasto è nostro e non va passato alle altre app.</summary>
         bool OnButton(string id, string source)
         {
-            // Pagina telephony: riaggancio, flash e mute. Lo sgancio no: lo provocano anche le app entrando in call.
+            // Pagina telephony: le pressioni possono arrivare alternate, sgancio e riaggancio; valgono entrambe.
             bool phone = call != null && call.Found &&
-                (id == "hid:000B:0020:off" || id == "hid:000B:0021" || id == "hid:000B:002F");
-            if (phone && clock.ElapsedMilliseconds - lastSignal < CallEchoMs)
+                (id == OffHook || id == OnHook || id == "hid:000B:0021" || id == "hid:000B:002F");
+            if (phone && IsEcho(id))
             {
                 Task.Run(() => Log.Write("Risposta delle cuffie alla segnalazione: " + id));
                 return false;
             }
-            if (phone) RenewCall();
-            if (diagnosis != null)
+            if (phone && id == OnHook) RenewCall(); // dopo lo sgancio la call risulta già aperta
+            if (calibration != null)
             {
-                ui.BeginInvoke((Action)(() => diagnosis?.OnButton(id, source)));
+                ui.BeginInvoke((Action)(() => calibration?.OnButton(id, source)));
                 return id != "volume";
             }
             if (id == "volume") return false;
@@ -257,27 +262,43 @@ namespace MuteController
             return true;
         }
 
+        bool IsEcho(string id)
+        {
+            long now = clock.ElapsedMilliseconds;
+            if (now < echoUntil)
+            {
+                if (id == OffHook) offHookEchoUntil = 0; // conferma già arrivata
+                return true;
+            }
+            if (id != OffHook || now >= offHookEchoUntil) return false;
+            offHookEchoUntil = 0;
+            return true;
+        }
+
+        void ExpectEcho(int ms)
+        {
+            echoUntil = clock.ElapsedMilliseconds + ms;
+            offHookEchoUntil = Math.Max(echoUntil, clock.ElapsedMilliseconds + OffHookEchoMs);
+        }
+
         async void RenewCall()
         {
             var current = call;
-            lastSignal = clock.ElapsedMilliseconds;
-            await Task.Delay(300);
-            lastSignal = clock.ElapsedMilliseconds;
+            ExpectEcho(EchoMs);
             try { await Task.Run(() => current.Renew()); }
             catch (Exception e) { Log.Write("Segnalazione call: " + e.Message); }
         }
 
         async void StartCall(CallControl control)
         {
-            lastSignal = clock.ElapsedMilliseconds;
+            ExpectEcho(CallStartMs);
             try { await Task.Run(() => control.Start()); }
             catch (Exception e) { Log.Write("Segnalazione call: " + e.Message); }
-            lastSignal = clock.ElapsedMilliseconds;
         }
 
         void OnGesture()
         {
-            if (!Armed || diagnosis != null) return;
+            if (!Armed || calibration != null) return;
             Log.Write("Rotella: scatto avanti e indietro");
             long now = clock.ElapsedMilliseconds;
             if (now - lastPress < DebounceMs) return;
@@ -341,7 +362,7 @@ namespace MuteController
 
         void Refresh()
         {
-            bool wantSession = Armed || learning || diagnosis != null;
+            bool wantSession = calibration != null ? calibration.Current.Session : learning || (Armed && Settings.Media);
             if (wantSession && session == null && !sessionBroken)
             {
                 try { session = new MediaSession(id => ui.BeginInvoke((Action)(() => OnButton(id, "sessione multimediale")))); }
@@ -358,8 +379,7 @@ namespace MuteController
                 volume = new VolumeWatcher(Settings.Headset, () => ui.BeginInvoke((Action)OnGesture));
             else if (!wantVolume && volume != null) { volume.Dispose(); volume = null; }
 
-            // Nella diagnosi solo durante la prova con il microfono aperto.
-            bool wantCall = Settings.CallSignal && (diagnosis != null ? diagnosis.MicrophoneOpen : Armed);
+            bool wantCall = calibration != null ? calibration.Current.Call : Armed && Settings.CallSignal;
             if (wantCall && call == null) StartCall(call = new CallControl());
             else if (!wantCall && call != null)
             {

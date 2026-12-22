@@ -71,13 +71,13 @@ namespace MuteController
                 Log.Write("dopo la chiusura");
                 return "OK";
             });
-            Test("diagnosi", () =>
+            Test("ricerca", () =>
             {
-                Require(Diagnosis.Verdict((3, 0), (0, 0)).Contains("smettono"), "solo in call");
-                Require(Diagnosis.Verdict((0, 0), (0, 0)).Contains("nessuna"), "mai");
-                Require(Diagnosis.Verdict((0, 2), (0, 0)).Contains("altra app"), "altra app");
-                Require(Diagnosis.Verdict((3, 0), (3, 0)).Contains("arriva all'app"), "ok");
-                using (var d = new Diagnosis()) { d.Show(); Application.DoEvents(); }
+                var modes = Calibration.NewModes();
+                Require(Calibration.Best(modes) == null, "nessuna");
+                modes[1].Hits = 2; modes[2].Hits = 3; modes[3].Hits = 3;
+                Require(Calibration.Best(modes) == modes[2], "migliore");
+                using (var c = new Calibration()) { c.Show(); Application.DoEvents(); }
                 return "OK";
             });
             File.WriteAllLines(output, lines);
