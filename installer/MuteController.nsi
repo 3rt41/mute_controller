@@ -5,7 +5,7 @@ Unicode true
 !include Sections.nsh
 
 !define NAME "Mute Controller"
-!define VERSION "1.3.0"
+!define VERSION "1.4.0"
 !define EXE "MuteController.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MuteController"
 !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"

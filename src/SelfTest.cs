@@ -28,6 +28,11 @@ namespace MuteController
             Test("hook", Hook);
             Test("hid", () => { using (new RawButtons(_ => { })) return "OK"; });
             Test("audio", AudioTest);
+            Test("controllo chiamate", () =>
+            {
+                using (var c = new CallControl()) c.Start();
+                return "OK [" + string.Join("; ", CallControl.Describe()) + "]";
+            });
             Test("sessione", Session);
             Test("rotella", () =>
             {

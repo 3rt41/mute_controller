@@ -18,6 +18,10 @@ namespace MuteController
         readonly SessionWatcher sessions = new SessionWatcher();
         readonly HashSet<string> seen = new HashSet<string>();
         bool listening;
+
+        /// <summary>Prova 2 in corso: l'app segnala la call alle cuffie come farebbe davvero.</summary>
+        public bool MicrophoneOpen { get; private set; }
+        public event Action MicrophoneChanged;
         int presses, elsewhere;
 
         public Diagnosis()
@@ -58,6 +62,8 @@ namespace MuteController
             {
                 foreach (string d in await Task.Run(() => Audio.HeadsetLevels(Settings.Headset))) report.AppendLine("Cuffie: " + d);
 
+                foreach (string d in await Task.Run(() => CallControl.Describe())) report.AppendLine("Controllo chiamate: " + d);
+
                 var idle = await Phase("PROVA 1 di 2 - senza microfono");
                 (int own, int other) call;
                 string mic;
@@ -66,7 +72,14 @@ namespace MuteController
                     mic = recording.Description;
                     report.AppendLine("Microfono aperto: " + mic);
                     await Task.Delay(1500); // passaggio delle cuffie alla modalità chiamata
-                    call = await Phase("PROVA 2 di 2 - con il microfono aperto, come in call");
+                    try
+                    {
+                        SetMicrophoneOpen(true);
+                        await Task.Delay(2000);
+                        foreach (string d in await Task.Run(() => CallControl.Describe())) report.AppendLine("Controllo chiamate in call: " + d);
+                        call = await Phase("PROVA 2 di 2 - con il microfono aperto, come in call");
+                    }
+                    finally { SetMicrophoneOpen(false); }
                 }
                 string verdict = Verdict(idle, call);
                 report.AppendLine("Esito: " + verdict);
@@ -85,6 +98,8 @@ namespace MuteController
             button.Text = "Ripeti";
             button.Enabled = true;
         }
+
+        void SetMicrophoneOpen(bool open) { MicrophoneOpen = open; MicrophoneChanged?.Invoke(); }
 
         async Task<(int own, int other)> Phase(string title)
         {

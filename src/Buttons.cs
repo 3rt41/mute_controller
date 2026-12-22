@@ -128,12 +128,25 @@ namespace MuteController
                 pressed[key] = now;
                 foreach (uint u in now) if (before == null || !before.Contains(u)) onButton(Describe(u));
                 // Lo sgancio (hook switch) è uno stato, non un impulso: conta anche il rilascio.
-                if (before != null && before.Contains(HookSwitch) && !now.Contains(HookSwitch)) onButton("hid:000B:0020:off");
+                bool wasOffHook = before != null ? before.Contains(HookSwitch) : now.Count == 0 && IsTelephony(device);
+                if (wasOffHook && !now.Contains(HookSwitch)) onButton("hid:000B:0020:off");
             }
             finally { Marshal.FreeHGlobal(data); }
         }
 
         const uint HookSwitch = 0x000B0020;
+
+        static bool IsTelephony(IntPtr device)
+        {
+            IntPtr info = Marshal.AllocHGlobal(32); // RID_DEVICE_INFO, usage page a offset 20
+            try
+            {
+                int size = 32;
+                Marshal.WriteInt32(info, 32);
+                return GetRawInputDeviceInfo(device, 0x2000000B, info, ref size) > 0 && Marshal.ReadInt16(info, 20) == 0x0B;
+            }
+            finally { Marshal.FreeHGlobal(info); }
+        }
 
         static string Describe(uint usage)
         {

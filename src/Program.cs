@@ -49,6 +49,7 @@ namespace MuteController
     {
         const int DebounceMs = 350;           // la stessa pressione può arrivare da più canali
         const int CallEndGraceMs = 10000;     // cambio cuffie o breve riapertura del mic: la call non è finita
+        const int CallEchoMs = 1200;          // reazioni delle cuffie alla nostra segnalazione, non pressioni
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
         readonly Control ui = new Control();
@@ -66,6 +67,8 @@ namespace MuteController
         readonly SessionWatcher watcher = new SessionWatcher();
         MediaSession session;
         VolumeWatcher volume;
+        CallControl call;
+        long lastSignal;
         Diagnosis diagnosis;
         int reclaims, micChanges;
         string lastOwner;
@@ -89,6 +92,7 @@ namespace MuteController
             menu.Items.Add(Check("Attivo", enabled, v => { enabled = v; if (!v) EndMute(); Refresh(); }));
             menu.Items.Add(Check("Segnale acustico", Settings.Sounds, v => { Settings.Sounds = v; Settings.Save(); }));
             menu.Items.Add(Check("Rotella: scatto avanti e indietro", Settings.Gesture, v => { Settings.Gesture = v; Settings.Save(); Refresh(); }));
+            menu.Items.Add(Check("Pressione in modalità telefono (sperimentale)", Settings.CallSignal, v => { Settings.CallSignal = v; Settings.Save(); Refresh(); }));
             menu.Items.Add(Check("Avvia con Windows", AutoStart, v => AutoStart = v));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Diagnosi rotella…", null, (s, e) => Diagnose());
@@ -171,6 +175,7 @@ namespace MuteController
         {
             if (diagnosis != null) { diagnosis.Activate(); return; }
             diagnosis = new Diagnosis();
+            diagnosis.MicrophoneChanged += Refresh;
             diagnosis.FormClosed += (s, e) => { diagnosis = null; Refresh(); };
             Refresh();
             diagnosis.Show();
@@ -179,13 +184,22 @@ namespace MuteController
         /// <summary>Sul thread UI. True = il tasto è nostro e non va passato alle altre app.</summary>
         bool OnButton(string id, string source)
         {
+            // Pagina telephony: riaggancio, flash e mute. Lo sgancio no: lo provocano anche le app entrando in call.
+            bool phone = call != null && call.Found &&
+                (id == "hid:000B:0020:off" || id == "hid:000B:0021" || id == "hid:000B:002F");
+            if (phone && clock.ElapsedMilliseconds - lastSignal < CallEchoMs)
+            {
+                Task.Run(() => Log.Write("Risposta delle cuffie alla segnalazione: " + id));
+                return false;
+            }
+            if (phone) RenewCall();
             if (diagnosis != null)
             {
                 ui.BeginInvoke((Action)(() => diagnosis?.OnButton(id, source)));
                 return id != "volume";
             }
             if (id == "volume") return false;
-            bool ours = learning || (Armed && Settings.Buttons.Contains(id));
+            bool ours = learning || (Armed && (phone || Settings.Buttons.Contains(id)));
             // Il log su disco non deve rallentare l'hook di tastiera.
             Task.Run(() => Log.Write($"Pulsante {id} ({source}){(ours ? "" : " ignorato")}"));
             if (!ours) return false;
@@ -198,6 +212,24 @@ namespace MuteController
             if (learning) ui.BeginInvoke((Action)(() => Learned(id)));
             else ui.BeginInvoke((Action)Toggle);
             return true;
+        }
+
+        async void RenewCall()
+        {
+            var current = call;
+            lastSignal = clock.ElapsedMilliseconds;
+            await Task.Delay(300);
+            lastSignal = clock.ElapsedMilliseconds;
+            try { await Task.Run(() => current.Renew()); }
+            catch (Exception e) { Log.Write("Segnalazione call: " + e.Message); }
+        }
+
+        async void StartCall(CallControl control)
+        {
+            lastSignal = clock.ElapsedMilliseconds;
+            try { await Task.Run(() => control.Start()); }
+            catch (Exception e) { Log.Write("Segnalazione call: " + e.Message); }
+            lastSignal = clock.ElapsedMilliseconds;
         }
 
         void OnGesture()
@@ -283,6 +315,16 @@ namespace MuteController
                 volume = new VolumeWatcher(Settings.Headset, () => ui.BeginInvoke((Action)OnGesture));
             else if (!wantVolume && volume != null) { volume.Dispose(); volume = null; }
 
+            // Nella diagnosi solo durante la prova con il microfono aperto.
+            bool wantCall = Settings.CallSignal && (diagnosis != null ? diagnosis.MicrophoneOpen : Armed);
+            if (wantCall && call == null) StartCall(call = new CallControl());
+            else if (!wantCall && call != null)
+            {
+                var old = call;
+                call = null;
+                Task.Run(() => old.Dispose());
+            }
+
             tray.Icon = !Armed ? idleIcon : muted ? mutedIcon : liveIcon;
             status.Text = !enabled ? "Disattivato"
                 : !audio.HeadsetConnected ? "Cuffie \"" + Settings.Headset + "\" non connesse"
@@ -337,6 +379,7 @@ namespace MuteController
             raw.Dispose();
             session?.Dispose();
             volume?.Dispose();
+            call?.Dispose();
             // Mai lasciare il microfono muto senza l'app che lo segnala.
             try { Task.Run(() => Audio.RestoreMuted()).Wait(3000); }
             catch (AggregateException e) { Log.Write("Ripristino microfono: " + e.InnerException?.Message); }

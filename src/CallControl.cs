@@ -1,0 +1,122 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace MuteController
+{
+    /// <summary>
+    /// Dichiara alle cuffie Bluetooth che c'è una call (HID telephony, LED "Off-Hook"). In modalità
+    /// telefono le cuffie possono inviare i pulsanti solo se sanno di essere in chiamata; la
+    /// pressione torna come cambio dell'hook switch, letto da RawButtons. Metodi da thread pool.
+    /// </summary>
+    sealed class CallControl : IDisposable
+    {
+        readonly object gate = new object();
+        readonly List<SafeFileHandle> devices = new List<SafeFileHandle>();
+        bool disposed;
+
+        public bool Found { get { lock (gate) return devices.Count > 0; } }
+
+        /// <summary>Descrizione dei dispositivi di controllo chiamate presenti, per registro e diagnosi.</summary>
+        public static List<string> Describe()
+        {
+            var paths = Paths();
+            return paths.Count == 0 ? new List<string> { "nessuno" } : paths.ConvertAll(p => (IsUsb(p) ? "[USB, ignorato] " : "") + p);
+        }
+
+        public void Start()
+        {
+            lock (gate)
+            {
+                if (disposed) return;
+                foreach (string path in Paths())
+                {
+                    if (IsUsb(path)) continue; // cuffie USB: non sono le nostre
+                    var h = CreateFile(path, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+                    if (h.IsInvalid) { Log.Write("Controllo chiamate non apribile (" + Marshal.GetLastWin32Error() + "): " + path); continue; }
+                    if (Signal(h, true)) { devices.Add(h); Log.Write("Call segnalata alle cuffie: " + path); }
+                    else h.Dispose();
+                }
+                if (devices.Count == 0) Log.Write("Nessun controllo chiamate Bluetooth utilizzabile");
+            }
+        }
+
+        /// <summary>Dopo una pressione la cuffia considera chiusa la call: va dichiarata di nuovo.</summary>
+        public void Renew()
+        {
+            lock (gate)
+                foreach (var h in devices) { Signal(h, false); Signal(h, true); }
+        }
+
+        public void Dispose()
+        {
+            lock (gate)
+            {
+                disposed = true;
+                foreach (var h in devices) { Signal(h, false); h.Dispose(); }
+                devices.Clear();
+            }
+        }
+
+        static bool Signal(SafeFileHandle device, bool inCall)
+        {
+            if (!HidD_GetPreparsedData(device, out IntPtr data)) return false;
+            try
+            {
+                var caps = new ushort[32]; // HIDP_CAPS: [3] = lunghezza del report di output
+                if (HidP_GetCaps(data, caps) != Success || caps[3] == 0) { Log.Write("Controllo chiamate senza output"); return false; }
+                var report = new byte[caps[3]];
+                var usage = new ushort[] { 0x17 }; // LED page, Off-Hook
+                int n = 1;
+                // Con il primo byte a zero HidP inserisce da sé il report ID corretto.
+                int status = HidP_SetUsages(1, 0x08, 0, usage, ref n, data, report, report.Length);
+                if (status != Success) { Log.Write("LED Off-Hook non disponibile: 0x" + status.ToString("X8")); return false; }
+                if (!inCall) { byte id = report[0]; Array.Clear(report, 0, report.Length); report[0] = id; }
+                if (HidD_SetOutputReport(device, report, report.Length) || WriteFile(device, report, report.Length, out _, IntPtr.Zero)) return true;
+                Log.Write("Segnalazione call rifiutata: " + Marshal.GetLastWin32Error());
+                return false;
+            }
+            finally { HidD_FreePreparsedData(data); }
+        }
+
+        static bool IsUsb(string path) => path.IndexOf("#VID_", StringComparison.OrdinalIgnoreCase) >= 0;
+
+        static List<string> Paths()
+        {
+            var paths = new List<string>();
+            int count = 0, size = Marshal.SizeOf(typeof(RawDevice));
+            GetRawInputDeviceList(null, ref count, size);
+            if (count <= 0) return paths;
+            var list = new RawDevice[count + 8];
+            count = list.Length;
+            int got = GetRawInputDeviceList(list, ref count, size);
+            for (int i = 0; i < got; i++)
+            {
+                if (list[i].Type != 2) continue;
+                var info = new int[8]; // RID_DEVICE_INFO: [5] = usage page (16 bit bassi) e usage
+                int bytes = info[0] = 32;
+                if (GetRawInputDeviceInfo(list[i].Handle, 0x2000000B, info, ref bytes) <= 0 || (info[5] & 0xFFFF) != 0x0B) continue;
+                var name = new StringBuilder(1024);
+                int chars = name.Capacity;
+                if (GetRawInputDeviceInfo(list[i].Handle, 0x20000007, name, ref chars) > 0) paths.Add(name.ToString());
+            }
+            return paths;
+        }
+
+        const int Success = 0x00110000;
+        [StructLayout(LayoutKind.Sequential)] struct RawDevice { public IntPtr Handle; public int Type; }
+        [DllImport("user32.dll", SetLastError = true)] static extern int GetRawInputDeviceList([Out] RawDevice[] list, ref int count, int size);
+        [DllImport("user32.dll", EntryPoint = "GetRawInputDeviceInfoW")] static extern int GetRawInputDeviceInfo(IntPtr h, uint cmd, [In, Out] int[] data, ref int size);
+        [DllImport("user32.dll", EntryPoint = "GetRawInputDeviceInfoW", CharSet = CharSet.Unicode)] static extern int GetRawInputDeviceInfo(IntPtr h, uint cmd, StringBuilder data, ref int size);
+        [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern SafeFileHandle CreateFile(string path, uint access, int share, IntPtr sec, int mode, int flags, IntPtr template);
+        [DllImport("kernel32.dll", SetLastError = true)] static extern bool WriteFile(SafeFileHandle h, byte[] data, int size, out int written, IntPtr o);
+        [DllImport("hid.dll")] [return: MarshalAs(UnmanagedType.U1)] static extern bool HidD_GetPreparsedData(SafeFileHandle h, out IntPtr data);
+        [DllImport("hid.dll")] [return: MarshalAs(UnmanagedType.U1)] static extern bool HidD_FreePreparsedData(IntPtr data);
+        [DllImport("hid.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.U1)] static extern bool HidD_SetOutputReport(SafeFileHandle h, byte[] report, int size);
+        [DllImport("hid.dll")] static extern int HidP_GetCaps(IntPtr data, [Out] ushort[] caps);
+        [DllImport("hid.dll")] static extern int HidP_SetUsages(int type, ushort page, ushort collection, ushort[] usages, ref int n, IntPtr data, byte[] report, int size);
+    }
+}
