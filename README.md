@@ -22,7 +22,7 @@ A fine call (dopo 10 secondi senza app che usano il microfono) il microfono torn
 
 - Usa lo scatto avanti e indietro: non dipende dalla pressione.
 - Tasto destro sull'icona → **Diagnosi rotella…**: due prove da 15 secondi che dicono se la pressione arriva al PC, se la riceve un'altra app o se le cuffie non la inviano quando il microfono è in uso.
-- Se in call le cuffie non inviano la pressione singola: in Nothing X imposta la **doppia pressione** su *Mute/Unmute*. Il microfono lo disattivano le cuffie; se lo comunicano a Windows, l'app lo mostra con icona, avviso e suono.
+- Se in call le cuffie non inviano la pressione, si può provare a tenerle in modalità musica: `control printers` → proprietà delle cuffie → *Servizi* → togli **Telefonia mani libere**, ricollega le cuffie e in call usa il microfono del PC (quello delle cuffie non sarà disponibile). Soluzione non ancora verificata.
 - Se arriva un pulsante diverso da play/pausa: **Impara pulsante…**.
 - Se hai rinominato le cuffie, correggi `headset=` in **Apri impostazioni**.
 
