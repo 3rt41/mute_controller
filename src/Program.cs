@@ -1,0 +1,287 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Media;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace MuteController
+{
+    static class Program
+    {
+        [STAThread]
+        static int Main(string[] args)
+        {
+            Settings.Load();
+            if (args.Length == 2 && args[0] == "--selftest") return SelfTest.Run(args[1]);
+            using (new Mutex(true, "MuteController.SingleInstance", out bool first))
+            {
+                if (!first) { MessageBox.Show("Mute Controller è già attivo: cerca l'icona vicino all'orologio."); return 0; }
+                Application.EnableVisualStyles();
+                using (var app = new TrayApp()) Application.Run(app);
+                return 0;
+            }
+        }
+    }
+
+    sealed class TrayApp : ApplicationContext
+    {
+        const int DebounceMs = 350;           // la stessa pressione può arrivare da più canali
+        const int CallEndGraceMs = 10000;     // cambio cuffie o breve riapertura del mic: la call non è finita
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+        readonly Control ui = new Control();
+        readonly NotifyIcon tray = new NotifyIcon();
+        readonly Icon idleIcon = Dot(Color.Gray), liveIcon = Dot(Color.LimeGreen), mutedIcon = Dot(Color.Red);
+        readonly ToolStripMenuItem status = new ToolStripMenuItem { Enabled = false };
+        readonly Osd osd = new Osd();
+        readonly KeyboardHook keyboard;
+        readonly RawButtons raw;
+        readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer { Interval = 1000 };
+        readonly System.Windows.Forms.Timer learnTimeout = new System.Windows.Forms.Timer { Interval = 20000 };
+
+        MediaSession session;
+        AudioState audio = new AudioState();
+        bool polling, inCall, muted, learning, enabled = true, sessionBroken;
+        readonly Stopwatch clock = Stopwatch.StartNew();
+        long lastPress = -DebounceMs, lastMicUse;
+
+        bool Armed => enabled && inCall && audio.HeadsetConnected;
+
+        public TrayApp()
+        {
+            ui.CreateControl();
+            _ = ui.Handle;
+            keyboard = new KeyboardHook(id => OnButton(id, "tastiera"));
+            raw = new RawButtons(id => OnButton(id, "HID"));
+
+            var menu = new ContextMenuStrip();
+            menu.Items.Add(status);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(Check("Attivo", enabled, v => { enabled = v; if (!v) EndMute(); Refresh(); }));
+            menu.Items.Add(Check("Segnale acustico", Settings.Sounds, v => { Settings.Sounds = v; Settings.Save(); }));
+            menu.Items.Add(Check("Avvia con Windows", AutoStart, v => AutoStart = v));
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Impara pulsante…", null, (s, e) => StartLearning());
+            menu.Items.Add("Ripristina pulsanti predefiniti", null, (s, e) => Settings.ResetButtons());
+            menu.Items.Add("Apri impostazioni (riavvia dopo la modifica)", null, (s, e) => Open(Settings.FilePath));
+            menu.Items.Add("Apri registro eventi", null, (s, e) => Open(Log.FilePath));
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Esci", null, (s, e) => ExitThread());
+            tray.ContextMenuStrip = menu;
+
+            learnTimeout.Tick += (s, e) => { StopLearning(); osd.Say("Nessun pulsante ricevuto", Color.DimGray); };
+            poll.Tick += (s, e) => Poll();
+            poll.Start();
+            Log.Write("Avvio. Cuffie cercate: \"" + Settings.Headset + "\"");
+            Refresh();
+            tray.Visible = true;
+            Poll();
+        }
+
+        async void Poll()
+        {
+            if (polling) return;
+            polling = true;
+            try
+            {
+                var next = await Task.Run(() => Audio.GetState(Settings.Headset));
+                if (next.HeadsetConnected != audio.HeadsetConnected)
+                    Log.Write(next.HeadsetConnected ? "Cuffie connesse" : "Cuffie non connesse");
+                audio = next;
+                if (next.MicInUse)
+                {
+                    lastMicUse = clock.ElapsedMilliseconds;
+                    if (!inCall) { inCall = true; Log.Write("Microfono in uso: call iniziata"); }
+                }
+                else if (inCall && clock.ElapsedMilliseconds - lastMicUse > CallEndGraceMs)
+                {
+                    inCall = false;
+                    Log.Write("Call finita");
+                    EndMute();
+                }
+                Refresh();
+            }
+            catch (Exception e) { Log.Write("Lettura audio: " + e.Message); }
+            finally { polling = false; }
+        }
+
+        /// <summary>Sul thread UI. True = il tasto è nostro e non va passato alle altre app.</summary>
+        bool OnButton(string id, string source)
+        {
+            if (id == "volume") return false;
+            bool ours = learning || (Armed && Settings.Buttons.Contains(id));
+            // Il log su disco non deve rallentare l'hook di tastiera.
+            Task.Run(() => Log.Write($"Pulsante {id} ({source}){(ours ? "" : " ignorato")}"));
+            if (!ours) return false;
+
+            long now = clock.ElapsedMilliseconds;
+            bool repeat = now - lastPress < DebounceMs;
+            lastPress = now;
+            if (repeat) return true;
+            // Rimandato: l'hook deve rispondere subito.
+            if (learning) ui.BeginInvoke((Action)(() => Learned(id)));
+            else ui.BeginInvoke((Action)Toggle);
+            return true;
+        }
+
+        async void Toggle()
+        {
+            try
+            {
+                bool? result = await Task.Run(() => Audio.ToggleMute());
+                if (result == null) { osd.Say("Nessun microfono trovato", Color.DimGray); return; }
+                muted = result.Value;
+                Log.Write(muted ? "Microfono MUTO" : "Microfono ATTIVO");
+                osd.Say(muted ? "Microfono MUTO" : "Microfono ATTIVO", muted ? Color.Firebrick : Color.SeaGreen);
+                if (Settings.Sounds) new SoundPlayer(new MemoryStream(Wav.Tone(muted ? 330 : 660, 130))).Play();
+                Refresh();
+            }
+            catch (Exception e)
+            {
+                Log.Write("Mute non riuscito: " + e);
+                osd.Say("Mute NON riuscito", Color.DarkOrange);
+            }
+        }
+
+        async void EndMute()
+        {
+            muted = false;
+            try { await Task.Run(() => Audio.RestoreMuted()); }
+            catch (Exception e) { Log.Write("Ripristino microfono: " + e.Message); }
+        }
+
+        void StartLearning()
+        {
+            learning = true;
+            learnTimeout.Stop(); learnTimeout.Start();
+            Refresh();
+            osd.Say("Premi ora la rotella…", Color.SteelBlue, 20000);
+        }
+
+        void Learned(string id)
+        {
+            if (!learning) return;
+            Settings.Buttons.Add(id);
+            Settings.Save();
+            StopLearning();
+            Log.Write("Pulsante imparato: " + id);
+            osd.Say("Pulsante imparato: " + id, Color.SteelBlue, 3000);
+        }
+
+        void StopLearning() { learning = false; learnTimeout.Stop(); Refresh(); }
+
+        void Refresh()
+        {
+            bool wantSession = Armed || learning;
+            if (wantSession && session == null && !sessionBroken)
+            {
+                try { session = new MediaSession(id => ui.BeginInvoke((Action)(() => OnButton(id, "sessione multimediale")))); }
+                catch (Exception e) { sessionBroken = true; Log.Write("Sessione multimediale non disponibile: " + e); }
+            }
+            else if (!wantSession && session != null)
+            {
+                session.Dispose();
+                session = null;
+            }
+
+            tray.Icon = !Armed ? idleIcon : muted ? mutedIcon : liveIcon;
+            status.Text = !enabled ? "Disattivato"
+                : !audio.HeadsetConnected ? "Cuffie \"" + Settings.Headset + "\" non connesse"
+                : !inCall ? "In attesa di una call"
+                : muted ? "In call: microfono MUTO" : "In call: microfono attivo";
+            string tip = "Mute Controller - " + status.Text;
+            tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
+        }
+
+        static ToolStripMenuItem Check(string text, bool value, Action<bool> changed)
+        {
+            var item = new ToolStripMenuItem(text) { CheckOnClick = true, Checked = value };
+            item.CheckedChanged += (s, e) => changed(item.Checked);
+            return item;
+        }
+
+        static bool AutoStart
+        {
+            get { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k?.GetValue("MuteController") != null; }
+            set
+            {
+                using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
+                    if (value) k.SetValue("MuteController", "\"" + Application.ExecutablePath + "\"");
+                    else k.DeleteValue("MuteController", false);
+            }
+        }
+
+        static void Open(string path) => Process.Start("notepad.exe", "\"" + path + "\"");
+
+        static Icon Dot(Color color)
+        {
+            using (var bmp = new Bitmap(32, 32))
+            {
+                using (var g = Graphics.FromImage(bmp))
+                using (var brush = new SolidBrush(color))
+                {
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    g.FillEllipse(brush, 2, 2, 28, 28);
+                    g.FillEllipse(Brushes.White, 12, 6, 8, 14);
+                    g.FillRectangle(Brushes.White, 15, 20, 2, 5);
+                    g.FillRectangle(Brushes.White, 11, 24, 10, 2);
+                }
+                return Icon.FromHandle(bmp.GetHicon());
+            }
+        }
+
+        protected override void ExitThreadCore()
+        {
+            poll.Stop();
+            tray.Visible = false;
+            keyboard.Dispose();
+            raw.Dispose();
+            session?.Dispose();
+            // Mai lasciare il microfono muto senza l'app che lo segnala.
+            try { Task.Run(() => Audio.RestoreMuted()).Wait(3000); }
+            catch (AggregateException e) { Log.Write("Ripristino microfono: " + e.InnerException?.Message); }
+            base.ExitThreadCore();
+        }
+    }
+
+    /// <summary>Avviso a schermo che non ruba il focus né i clic alla call.</summary>
+    sealed class Osd : Form
+    {
+        readonly Label label = new Label { Dock = DockStyle.Fill, ForeColor = Color.White, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 14, FontStyle.Bold) };
+        readonly System.Windows.Forms.Timer hide = new System.Windows.Forms.Timer();
+
+        public Osd()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Size = new Size(340, 60);
+            Opacity = 0.92;
+            Controls.Add(label);
+            hide.Tick += (s, e) => { hide.Stop(); Hide(); };
+        }
+
+        protected override bool ShowWithoutActivation => true;
+        protected override CreateParams CreateParams
+        {
+            // TOPMOST | TRANSPARENT (ai clic) | TOOLWINDOW | NOACTIVATE
+            get { var p = base.CreateParams; p.ExStyle |= 0x8 | 0x20 | 0x80 | 0x08000000; return p; }
+        }
+
+        public void Say(string text, Color color, int ms = 1300)
+        {
+            label.Text = text;
+            BackColor = color;
+            var area = Screen.PrimaryScreen.WorkingArea;
+            Location = new Point(area.Left + (area.Width - Width) / 2, area.Bottom - Height - 60);
+            hide.Stop();
+            hide.Interval = ms;
+            Show();
+            hide.Start();
+        }
+    }
+}

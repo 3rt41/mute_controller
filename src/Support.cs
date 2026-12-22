@@ -1,0 +1,94 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace MuteController
+{
+    static class Settings
+    {
+        public static readonly string Folder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MuteController");
+        public static string FilePath => Path.Combine(Folder, "settings.ini");
+        static readonly string[] DefaultButtons = { "playpause", "play", "pause" };
+
+        public static string Headset = "Buds Pro 2";
+        public static bool Sounds = true;
+        public static HashSet<string> Buttons = new HashSet<string>(DefaultButtons);
+
+        public static void ResetButtons() { Buttons = new HashSet<string>(DefaultButtons); Save(); }
+
+        public static void Load()
+        {
+            Directory.CreateDirectory(Folder);
+            if (!File.Exists(FilePath)) { Save(); return; }
+            foreach (string line in File.ReadAllLines(FilePath))
+            {
+                int eq = line.IndexOf('=');
+                if (line.StartsWith("#") || eq < 0) continue;
+                string value = line.Substring(eq + 1).Trim();
+                switch (line.Substring(0, eq).Trim().ToLowerInvariant())
+                {
+                    case "headset": Headset = value; break;
+                    case "sounds": Sounds = value != "0"; break;
+                    case "buttons":
+                        Buttons = new HashSet<string>(value.Split(',').Select(b => b.Trim()).Where(b => b.Length > 0));
+                        break;
+                }
+            }
+        }
+
+        public static void Save() => File.WriteAllLines(FilePath, new[]
+        {
+            "# Parte del nome Bluetooth delle cuffie (vuoto = funziona con qualsiasi dispositivo)",
+            "headset=" + Headset,
+            "# Segnale acustico a ogni cambio di stato (1/0)",
+            "sounds=" + (Sounds ? "1" : "0"),
+            "# Pulsanti che attivano il mute",
+            "buttons=" + string.Join(",", Buttons),
+        }, Encoding.UTF8);
+    }
+
+    static class Log
+    {
+        static readonly object Gate = new object();
+        public static string FilePath => Path.Combine(Settings.Folder, "log.txt");
+
+        public static void Write(string text)
+        {
+            lock (Gate)
+            {
+                try
+                {
+                    var file = new FileInfo(FilePath);
+                    if (file.Exists && file.Length > 500000) file.Delete();
+                    File.AppendAllText(FilePath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  {text}{Environment.NewLine}");
+                }
+                catch (IOException) { } // il log non deve mai fermare l'app
+            }
+        }
+    }
+
+    static class Wav
+    {
+        /// <summary>WAV mono 16 bit; frequenza 0 = silenzio.</summary>
+        public static byte[] Tone(int hz, int ms)
+        {
+            const int rate = 44100;
+            int n = rate * ms / 1000;
+            var stream = new MemoryStream();
+            var w = new BinaryWriter(stream);
+            w.Write(Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + n * 2);
+            w.Write(Encoding.ASCII.GetBytes("WAVEfmt ")); w.Write(16);
+            w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16);
+            w.Write(Encoding.ASCII.GetBytes("data")); w.Write(n * 2);
+            for (int i = 0; i < n; i++)
+            {
+                double fade = Math.Min(1, Math.Min(i, n - i) / 400.0);
+                w.Write((short)(hz == 0 ? 0 : 6000 * fade * Math.Sin(2 * Math.PI * hz * i / rate)));
+            }
+            return stream.ToArray();
+        }
+    }
+}
