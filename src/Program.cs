@@ -65,6 +65,7 @@ namespace MuteController
 
         readonly SessionWatcher watcher = new SessionWatcher();
         MediaSession session;
+        VolumeWatcher volume;
         Diagnosis diagnosis;
         int reclaims, micChanges;
         string lastOwner;
@@ -87,6 +88,7 @@ namespace MuteController
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Check("Attivo", enabled, v => { enabled = v; if (!v) EndMute(); Refresh(); }));
             menu.Items.Add(Check("Segnale acustico", Settings.Sounds, v => { Settings.Sounds = v; Settings.Save(); }));
+            menu.Items.Add(Check("Rotella: scatto avanti e indietro", Settings.Gesture, v => { Settings.Gesture = v; Settings.Save(); Refresh(); }));
             menu.Items.Add(Check("Avvia con Windows", AutoStart, v => AutoStart = v));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Diagnosi rotella…", null, (s, e) => Diagnose());
@@ -198,6 +200,16 @@ namespace MuteController
             return true;
         }
 
+        void OnGesture()
+        {
+            if (!Armed || diagnosis != null) return;
+            Log.Write("Rotella: scatto avanti e indietro");
+            long now = clock.ElapsedMilliseconds;
+            if (now - lastPress < DebounceMs) return;
+            lastPress = now;
+            Toggle();
+        }
+
         async void Toggle()
         {
             micChanges++;
@@ -266,6 +278,11 @@ namespace MuteController
                 session = null;
             }
 
+            bool wantVolume = Armed && Settings.Gesture;
+            if (wantVolume && volume == null)
+                volume = new VolumeWatcher(Settings.Headset, () => ui.BeginInvoke((Action)OnGesture));
+            else if (!wantVolume && volume != null) { volume.Dispose(); volume = null; }
+
             tray.Icon = !Armed ? idleIcon : muted ? mutedIcon : liveIcon;
             status.Text = !enabled ? "Disattivato"
                 : !audio.HeadsetConnected ? "Cuffie \"" + Settings.Headset + "\" non connesse"
@@ -319,6 +336,7 @@ namespace MuteController
             keyboard.Dispose();
             raw.Dispose();
             session?.Dispose();
+            volume?.Dispose();
             // Mai lasciare il microfono muto senza l'app che lo segnala.
             try { Task.Run(() => Audio.RestoreMuted()).Wait(3000); }
             catch (AggregateException e) { Log.Write("Ripristino microfono: " + e.InnerException?.Message); }

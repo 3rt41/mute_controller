@@ -1,6 +1,9 @@
 # Mute Controller
 
-App per Windows 10/11 che, con le CMF Buds Pro 2 connesse via Bluetooth, usa la **pressione della rotella del case** per **attivare e disattivare il microfono durante le call**.
+App per Windows 10/11 che, con le CMF Buds Pro 2 connesse via Bluetooth, usa la **rotella del case** per **attivare e disattivare il microfono durante le call**. Due modi:
+
+- **uno scatto e subito uno indietro** (entro un secondo e mezzo): il volume torna dov'era. Se è già al massimo, parti girando verso il basso;
+- **una pressione**, se le cuffie la inviano al PC anche in call.
 
 - Agisce solo sul microfono: l'audio di sistema e il volume non vengono toccati.
 - Funziona con qualsiasi app di call (Teams, Zoom, Meet…), perché agisce sul microfono a livello di Windows. Per questo l'icona del microfono *dentro* l'app di call può restare "attiva".
@@ -10,13 +13,14 @@ App per Windows 10/11 che, con le CMF Buds Pro 2 connesse via Bluetooth, usa la 
 
 1. Nell'app **Nothing X** sul telefono, imposta la *pressione singola* della Smart Dial su **Play/Pausa**.
 2. Scarica ed esegui [`MuteController-Setup.exe`](https://github.com/3rt41/mute_controller/raw/03af6f4a99663d78febb073223db76a262323868/download/MuteController-Setup.exe): non servono permessi di amministratore e puoi scegliere l'avvio con Windows. L'installer non è firmato, quindi SmartScreen può mostrare un avviso. Si disinstalla da *Impostazioni → App*.
-3. Entra in una call e premi la rotella. Un avviso a schermo e un suono confermano il cambio.
+3. Entra in una call e gira la rotella di uno scatto e subito indietro, oppure premila. Un avviso a schermo e un suono confermano il cambio.
 
 Icona vicino all'orologio: grigia = nessuna call, verde = microfono attivo, rossa = microfono disattivato.
 A fine call (dopo 10 secondi senza app che usano il microfono) il microfono torna attivo.
 
 ## Se la pressione non fa nulla
 
+- Usa lo scatto avanti e indietro: non dipende dalla pressione.
 - Tasto destro sull'icona → **Diagnosi rotella…**: due prove da 15 secondi che dicono se la pressione arriva al PC, se la riceve un'altra app o se le cuffie non la inviano quando il microfono è in uso.
 - Se in call le cuffie non inviano la pressione singola: in Nothing X imposta la **doppia pressione** su *Mute/Unmute*. Il microfono lo disattivano le cuffie; se lo comunicano a Windows, l'app lo mostra con icona, avviso e suono.
 - Se arriva un pulsante diverso da play/pausa: **Impara pulsante…**.

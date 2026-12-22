@@ -119,7 +119,8 @@ namespace MuteController
             if (call.other > 0 || (idle.own == 0 && idle.other > 0))
                 return "La pressione arriva al PC, ma la riceve un'altra app.";
             if (idle.own > 0)
-                return "La rotella funziona, ma le cuffie smettono di inviare la pressione quando il microfono è in uso.";
+                return "La rotella funziona, ma le cuffie smettono di inviare la pressione quando il microfono è in uso. " +
+                    "In call usa la rotazione: uno scatto avanti e subito uno indietro.";
             return "Al PC non arriva nessuna pressione, nemmeno fuori dalle call. Controlla in Nothing X che la pressione singola " +
                 "della Smart Dial sia impostata su Play/Pausa, poi ripeti.";
         }

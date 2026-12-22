@@ -183,6 +183,28 @@ namespace MuteController
             try { return f((IAudioEndpointVolume)o); } finally { Release(o); }
         }
 
+        internal static Dictionary<string, object> OpenVolumes(string headsetName)
+        {
+            var open = new Dictionary<string, object>();
+            lock (Gate)
+                ForEachDevice(Render, d =>
+                {
+                    if (Name(d).IndexOf(headsetName, StringComparison.OrdinalIgnoreCase) < 0) return;
+                    Guid iid = typeof(IAudioEndpointVolume).GUID;
+                    Check(d.Activate(ref iid, ClsCtxAll, IntPtr.Zero, out object o));
+                    open[Id(d)] = o;
+                });
+            return open;
+        }
+
+        internal static float Level(object volume)
+        {
+            Check(((IAudioEndpointVolume)volume).GetVolume(out float level));
+            return level;
+        }
+
+        internal static void Close(object volume) => Release(volume);
+
         static string Id(IMMDevice d) { Check(d.GetId(out string id)); return id; }
 
         static string Name(IMMDevice d)
@@ -269,5 +291,14 @@ namespace MuteController
             [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, IntPtr c);
             [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
         }
+    }
+
+    /// <summary>Volume d'ascolto delle cuffie, tenuto aperto per letture frequenti.</summary>
+    sealed class HeadsetVolumes : IDisposable
+    {
+        readonly Dictionary<string, object> open;
+        public HeadsetVolumes(string headset) { open = Audio.OpenVolumes(headset); }
+        public Dictionary<string, float> Read() => open.ToDictionary(p => p.Key, p => Audio.Level(p.Value));
+        public void Dispose() { foreach (object o in open.Values) Audio.Close(o); }
     }
 }

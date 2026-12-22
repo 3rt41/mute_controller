@@ -5,7 +5,7 @@ Unicode true
 !include Sections.nsh
 
 !define NAME "Mute Controller"
-!define VERSION "1.2.0"
+!define VERSION "1.3.0"
 !define EXE "MuteController.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MuteController"
 !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
@@ -22,7 +22,7 @@ VIAddVersionKey FileVersion "${VERSION}"
 VIAddVersionKey FileDescription "Installazione di ${NAME}"
 VIAddVersionKey LegalCopyright ""
 
-!define MUI_WELCOMEPAGE_TEXT "Con le CMF Buds Pro 2 connesse, la pressione della rotella del case attiva e disattiva il microfono durante le call.$\r$\n$\r$\nPrima di usarla, nell'app Nothing X sul telefono imposta la pressione singola della Smart Dial su Play/Pausa.$\r$\n$\r$\nSe hai già avviato una versione senza installer, chiudila dall'icona vicino all'orologio (tasto destro, Esci)."
+!define MUI_WELCOMEPAGE_TEXT "Con le CMF Buds Pro 2 connesse, la rotella del case attiva e disattiva il microfono durante le call: premila, oppure girala di uno scatto e subito indietro.$\r$\n$\r$\nPer usare la pressione, nell'app Nothing X sul telefono imposta la pressione singola della Smart Dial su Play/Pausa.$\r$\n$\r$\nSe hai già avviato una versione senza installer, chiudila dall'icona vicino all'orologio (tasto destro, Esci)."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS

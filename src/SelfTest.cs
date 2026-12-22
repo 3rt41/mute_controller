@@ -29,6 +29,29 @@ namespace MuteController
             Test("hid", () => { using (new RawButtons(_ => { })) return "OK"; });
             Test("audio", AudioTest);
             Test("sessione", Session);
+            Test("rotella", () =>
+            {
+                // (ms, volume): campioni ogni 40 ms dopo 1 s di quiete
+                int Count(params (int at, float level)[] steps)
+                {
+                    var g = new VolumeGesture();
+                    int hits = 0, i = 0;
+                    float level = 0.5f;
+                    for (int t = 0; t < 8000; t += 40)
+                    {
+                        while (i < steps.Length && t >= steps[i].at) level = steps[i++].level;
+                        if (g.Feed(level, t)) hits++;
+                    }
+                    return hits;
+                }
+                Require(Count((1000, 0.56f), (1300, 0.5f)) == 1, "avanti e indietro");
+                Require(Count((1000, 0.44f), (1300, 0.5f)) == 1, "indietro e avanti");
+                Require(Count((1000, 0.56f), (1300, 0.5f), (3000, 0.56f), (3400, 0.5f)) == 2, "due gesti");
+                Require(Count((1000, 0.56f), (1200, 0.62f), (1400, 0.68f)) == 0, "volume su");
+                Require(Count((1000, 0.56f), (1200, 0.62f), (1400, 0.56f)) == 0, "correzione");
+                Require(Count((1000, 0.56f), (4000, 0.5f)) == 0, "ritorno lento");
+                return "OK";
+            });
             Test("diagnosi", () =>
             {
                 Require(Diagnosis.Verdict((3, 0), (0, 0)).Contains("smettono"), "solo in call");
