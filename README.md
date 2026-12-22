@@ -9,7 +9,7 @@ App per Windows 10/11 che, con le CMF Buds Pro 2 connesse via Bluetooth, usa la 
 ## Uso
 
 1. Nell'app **Nothing X** sul telefono, imposta la *pressione singola* della Smart Dial su **Play/Pausa**.
-2. Avvia `MuteController.exe` (nessuna installazione: usa .NET Framework 4.8, normalmente già presente in Windows). L'exe non è firmato, quindi SmartScreen può mostrare un avviso.
+2. Esegui `MuteController-Setup.exe`: non servono permessi di amministratore e puoi scegliere l'avvio con Windows. L'installer non è firmato, quindi SmartScreen può mostrare un avviso. Si disinstalla da *Impostazioni → App*.
 3. Entra in una call e premi la rotella. Un avviso a schermo e un suono confermano il cambio.
 
 Icona vicino all'orologio: grigia = nessuna call, verde = microfono attivo, rossa = microfono disattivato.
@@ -26,5 +26,11 @@ Nota: durante una call anche il tasto play/pausa della tastiera attiva e disatti
 
 ## Compilazione
 
-`dotnet build src -c Release` (SDK .NET 8 o successivo). GitHub Actions compila l'exe a ogni push.
+Servono l'SDK .NET 8 (o successivo) e NSIS:
+
+```bash
+dotnet build src -c Release -o out && mkdir -p dist && makensis installer/MuteController.nsi
+```
+
+GitHub Actions compila l'installer a ogni push e lo prova su Windows (`installer/test.ps1`).
 `MuteController.exe --selftest risultato.txt` verifica i componenti sul PC; va eseguito senza call aperte.

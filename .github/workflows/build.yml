@@ -4,20 +4,25 @@ permissions:
   contents: read
 jobs:
   build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis
+      - run: dotnet build src -c Release -o out && mkdir -p dist && makensis -WX installer/MuteController.nsi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MuteController-Setup
+          path: dist/MuteController-Setup.exe
+  test:
+    needs: build
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: dotnet build src -c Release -o out
-      - name: Self-test
-        shell: pwsh
-        run: |
-          $p = Start-Process out\MuteController.exe '--selftest','result.txt' -PassThru
-          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'timeout' }
-          Get-Content result.txt
-          if ($p.ExitCode -ne 0) { Get-Content "$env:APPDATA\MuteController\log.txt" -ErrorAction Ignore; exit 1 }
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - uses: actions/download-artifact@v4
         with:
-          name: MuteController
-          path: out/MuteController.exe
+          name: MuteController-Setup
+      - name: Install, self-test, upgrade, uninstall
+        shell: pwsh
+        run: installer/test.ps1

@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Media;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,6 +18,7 @@ namespace MuteController
         {
             Settings.Load();
             if (args.Length == 2 && args[0] == "--selftest") return SelfTest.Run(args[1]);
+            if (args.Length == 1 && args[0] == "--quit") return QuitRunning();
             using (new Mutex(true, "MuteController.SingleInstance", out bool first))
             {
                 if (!first) { MessageBox.Show("Mute Controller è già attivo: cerca l'icona vicino all'orologio."); return 0; }
@@ -24,6 +26,22 @@ namespace MuteController
                 using (var app = new TrayApp()) Application.Run(app);
                 return 0;
             }
+        }
+
+        public const string QuitEvent = "MuteController.Quit";
+
+        /// <summary>
+        /// Usato dall'installer: chiude l'app in modo pulito (il microfono torna attivo)
+        /// e attende che termini. 0 = nessuna istanza ancora in esecuzione.
+        /// </summary>
+        static int QuitRunning()
+        {
+            if (!EventWaitHandle.TryOpenExisting(QuitEvent, out var quit)) return 0;
+            var self = Process.GetCurrentProcess();
+            var others = Process.GetProcessesByName(self.ProcessName)
+                .Where(p => p.Id != self.Id && p.SessionId == self.SessionId).ToList();
+            using (quit) quit.Set();
+            return others.All(p => p.WaitForExit(10000)) ? 0 : 1;
         }
     }
 
@@ -42,6 +60,8 @@ namespace MuteController
         readonly RawButtons raw;
         readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer { Interval = 1000 };
         readonly System.Windows.Forms.Timer learnTimeout = new System.Windows.Forms.Timer { Interval = 20000 };
+
+        readonly EventWaitHandle quit = new EventWaitHandle(false, EventResetMode.AutoReset, Program.QuitEvent);
 
         MediaSession session;
         AudioState audio = new AudioState();
@@ -72,6 +92,8 @@ namespace MuteController
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Esci", null, (s, e) => ExitThread());
             tray.ContextMenuStrip = menu;
+
+            ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => ui.BeginInvoke((Action)ExitThread), null, -1, true);
 
             learnTimeout.Tick += (s, e) => { StopLearning(); osd.Say("Nessun pulsante ricevuto", Color.DimGray); };
             poll.Tick += (s, e) => Poll();
