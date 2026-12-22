@@ -47,7 +47,11 @@ namespace MuteController
         public void Renew()
         {
             lock (gate)
-                foreach (var h in devices) { Signal(h, false); Signal(h, true); }
+                foreach (var h in devices)
+                {
+                    bool closed = Signal(h, false), opened = Signal(h, true);
+                    Log.Write("Call ridichiarata alle cuffie" + (closed && opened ? "" : " (rifiutata)"));
+                }
         }
 
         public void Dispose()

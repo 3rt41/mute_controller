@@ -49,10 +49,7 @@ namespace MuteController
     {
         const int DebounceMs = 350;           // la stessa pressione può arrivare da più canali
         const int CallEndGraceMs = 10000;     // cambio cuffie o breve riapertura del mic: la call non è finita
-        const string OffHook = "hid:000B:0020", OnHook = "hid:000B:0020:off";
-        const int CallStartMs = 3000;         // entrando in call anche l'app di call può sganciare
-        const int EchoMs = 400;               // reazioni immediate alla nostra segnalazione, non pressioni
-        const int OffHookEchoMs = 1500;       // lo sgancio di conferma arriva dopo: contarlo annullerebbe la pressione
+        const int CallEchoMs = 1200;          // reazioni delle cuffie alla nostra segnalazione, non pressioni
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
         readonly Control ui = new Control();
@@ -72,8 +69,9 @@ namespace MuteController
         MediaSession session;
         VolumeWatcher volume;
         CallControl call;
-        long echoUntil, offHookEchoUntil;
+        long lastSignal;
         Diagnosis diagnosis;
+        LiveLog live;
         int reclaims, micChanges;
         string lastOwner;
         AudioState audio = new AudioState();
@@ -92,21 +90,22 @@ namespace MuteController
 
             var menu = new ContextMenuStrip();
             menu.Items.Add(status);
+            menu.Items.Add("Registro in tempo reale", null, (s, e) => ShowLive());
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Check("Attivo", enabled, v => { enabled = v; if (!v) EndMute(); Refresh(); }));
             menu.Items.Add(Check("Segnale acustico", Settings.Sounds, v => { Settings.Sounds = v; Settings.Save(); }));
             menu.Items.Add(Check("Rotella: scatto avanti e indietro", Settings.Gesture, v => { Settings.Gesture = v; Settings.Save(); Refresh(); }));
-            menu.Items.Add(Check("Pressione in modalità telefono", Settings.CallSignal, v => { Settings.CallSignal = v; Settings.Save(); Refresh(); }));
+            menu.Items.Add(Check("Pressione in modalità telefono (sperimentale)", Settings.CallSignal, v => { Settings.CallSignal = v; Settings.Save(); Refresh(); }));
             menu.Items.Add(Check("Avvia con Windows", AutoStart, v => AutoStart = v));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Diagnosi rotella…", null, (s, e) => Diagnose());
             menu.Items.Add("Impara pulsante…", null, (s, e) => StartLearning());
             menu.Items.Add("Ripristina pulsanti predefiniti", null, (s, e) => Settings.ResetButtons());
             menu.Items.Add("Apri impostazioni (riavvia dopo la modifica)", null, (s, e) => Open(Settings.FilePath));
-            menu.Items.Add("Apri registro eventi", null, (s, e) => Open(Log.FilePath));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Esci", null, (s, e) => ExitThread());
             tray.ContextMenuStrip = menu;
+            tray.DoubleClick += (s, e) => ShowLive();
 
             quitWait = ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => QuitRequested(), null, -1, true);
 
@@ -185,6 +184,15 @@ namespace MuteController
             Refresh();
         }
 
+        void ShowLive()
+        {
+            if (live != null) { live.WindowState = FormWindowState.Normal; live.Activate(); return; }
+            live = new LiveLog();
+            live.FormClosed += (s, e) => live = null;
+            live.Show();
+            Refresh();
+        }
+
         void Diagnose()
         {
             if (diagnosis != null) { diagnosis.Activate(); return; }
@@ -198,15 +206,15 @@ namespace MuteController
         /// <summary>Sul thread UI. True = il tasto è nostro e non va passato alle altre app.</summary>
         bool OnButton(string id, string source)
         {
-            // Pagina telephony: le pressioni arrivano alternate, sgancio e riaggancio; valgono entrambe.
+            // Pagina telephony: riaggancio, flash e mute. Lo sgancio no: lo provocano anche le app entrando in call.
             bool phone = call != null && call.Found &&
-                (id == OffHook || id == OnHook || id == "hid:000B:0021" || id == "hid:000B:002F");
-            if (phone && IsEcho(id))
+                (id == "hid:000B:0020:off" || id == "hid:000B:0021" || id == "hid:000B:002F");
+            if (phone && clock.ElapsedMilliseconds - lastSignal < CallEchoMs)
             {
                 Task.Run(() => Log.Write("Risposta delle cuffie alla segnalazione: " + id));
                 return false;
             }
-            if (phone && id == OnHook) RenewCall(); // dopo lo sgancio la call risulta già aperta
+            if (phone) RenewCall();
             if (diagnosis != null)
             {
                 ui.BeginInvoke((Action)(() => diagnosis?.OnButton(id, source)));
@@ -228,38 +236,22 @@ namespace MuteController
             return true;
         }
 
-        bool IsEcho(string id)
-        {
-            long now = clock.ElapsedMilliseconds;
-            if (now < echoUntil)
-            {
-                if (id == OffHook && now > lastPress) offHookEchoUntil = 0; // conferma già arrivata
-                return true;
-            }
-            if (id != OffHook || now >= offHookEchoUntil) return false;
-            offHookEchoUntil = 0;
-            return true;
-        }
-
-        void ExpectEcho(int ms)
-        {
-            echoUntil = clock.ElapsedMilliseconds + ms;
-            offHookEchoUntil = Math.Max(echoUntil, clock.ElapsedMilliseconds + OffHookEchoMs);
-        }
-
         async void RenewCall()
         {
             var current = call;
-            ExpectEcho(EchoMs);
+            lastSignal = clock.ElapsedMilliseconds;
+            await Task.Delay(300);
+            lastSignal = clock.ElapsedMilliseconds;
             try { await Task.Run(() => current.Renew()); }
             catch (Exception e) { Log.Write("Segnalazione call: " + e.Message); }
         }
 
         async void StartCall(CallControl control)
         {
-            ExpectEcho(CallStartMs);
+            lastSignal = clock.ElapsedMilliseconds;
             try { await Task.Run(() => control.Start()); }
             catch (Exception e) { Log.Write("Segnalazione call: " + e.Message); }
+            lastSignal = clock.ElapsedMilliseconds;
         }
 
         void OnGesture()
@@ -277,12 +269,11 @@ namespace MuteController
             micChanges++;
             try
             {
-                var timer = Stopwatch.StartNew();
                 bool? result = await Task.Run(() => Audio.ToggleMute());
                 if (result == null) { osd.Say("Nessun microfono trovato", Color.DimGray); return; }
                 micChanges++;
                 muted = result.Value;
-                Log.Write((muted ? "Microfono DISATTIVATO" : "Microfono ATTIVATO") + " in " + timer.ElapsedMilliseconds + " ms");
+                Log.Write(muted ? "Microfono DISATTIVATO" : "Microfono ATTIVATO");
                 Announce();
                 Refresh();
             }
@@ -296,14 +287,7 @@ namespace MuteController
         void Announce()
         {
             osd.Say(muted ? "Microfono DISATTIVATO" : "Microfono ATTIVATO", muted ? Color.Firebrick : Color.SeaGreen);
-            if (!Settings.Sounds) return;
-            int hz = muted ? 330 : 660;
-            // Fuori dal thread UI: aprire l'audio Bluetooth può bloccare, e la pressione successiva non deve aspettare.
-            Task.Run(() =>
-            {
-                try { new SoundPlayer(new MemoryStream(Wav.Tone(hz, 130))).Play(); }
-                catch (Exception e) { Log.WriteOnce("Segnale acustico: " + e.Message); }
-            });
+            if (Settings.Sounds) new SoundPlayer(new MemoryStream(Wav.Tone(muted ? 330 : 660, 130))).Play();
         }
 
         async void EndMute()
@@ -368,6 +352,7 @@ namespace MuteController
                 : !audio.HeadsetConnected ? "Cuffie \"" + Settings.Headset + "\" non connesse"
                 : !inCall ? "In attesa di una call"
                 : muted ? "In call: microfono DISATTIVATO" : "In call: microfono attivo";
+            live?.ShowState(status.Text, !Armed ? Color.DimGray : muted ? Color.Firebrick : Color.SeaGreen);
             string tip = "Mute Controller - " + status.Text;
             tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
         }

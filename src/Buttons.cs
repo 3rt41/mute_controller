@@ -131,7 +131,7 @@ namespace MuteController
                 {
                     var bytes = new byte[length];
                     Marshal.Copy(report, bytes, 0, length);
-                    Log.Write("Comando telefonico: " + BitConverter.ToString(bytes));
+                    Log.Write("Comando grezzo telefono: " + BitConverter.ToString(bytes));
                 }
                 foreach (uint u in now) if (before == null || !before.Contains(u)) onButton(Describe(u));
                 // Lo sgancio (hook switch) è uno stato, non un impulso: conta anche il rilascio.

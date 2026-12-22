@@ -57,6 +57,20 @@ namespace MuteController
                 Require(Count((1000, 0.56f), (4000, 0.5f)) == 0, "ritorno lento");
                 return "OK";
             });
+            Test("registro", () =>
+            {
+                Log.Write("prima");
+                using (var w = new LiveLog())
+                {
+                    w.Show();
+                    Task.Run(() => Log.Write("Pulsante hid:000B:0020:off (HID)")).Wait();
+                    var rows = w.Controls.OfType<ListView>().Single().Items;
+                    Require(WaitFor(() => rows.Count > 0 && rows[rows.Count - 1].SubItems[2].Text.Contains("RIAGGANCIA"), 3000), "riga non mostrata");
+                    Require(rows.Cast<ListViewItem>().Count(r => r.SubItems[2].Text == "prima") == 1, "storico");
+                }
+                Log.Write("dopo la chiusura");
+                return "OK";
+            });
             Test("diagnosi", () =>
             {
                 Require(Diagnosis.Verdict((3, 0), (0, 0)).Contains("smettono"), "solo in call");

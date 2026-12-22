@@ -70,15 +70,30 @@ namespace MuteController
             if (Interlocked.Exchange(ref lastRepeated, text) != text) Write(text);
         }
 
+        static readonly Queue<KeyValuePair<DateTime, string>> Recent = new Queue<KeyValuePair<DateTime, string>>();
+        static Action<DateTime, string> listener;
+
+        /// <summary>Inoltra le righe nuove e restituisce quelle già scritte in questa sessione.</summary>
+        public static List<KeyValuePair<DateTime, string>> Subscribe(Action<DateTime, string> onLine)
+        {
+            lock (Gate) { listener += onLine; return Recent.ToList(); }
+        }
+
+        public static void Unsubscribe(Action<DateTime, string> onLine) { lock (Gate) listener -= onLine; }
+
         public static void Write(string text)
         {
             lock (Gate)
             {
+                DateTime now = DateTime.Now;
+                Recent.Enqueue(new KeyValuePair<DateTime, string>(now, text));
+                if (Recent.Count > 1000) Recent.Dequeue();
+                listener?.Invoke(now, text);
                 try
                 {
                     var file = new FileInfo(FilePath);
                     if (file.Exists && file.Length > 500000) file.Delete();
-                    File.AppendAllText(FilePath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  {text}{Environment.NewLine}");
+                    File.AppendAllText(FilePath, $"{now:yyyy-MM-dd HH:mm:ss.fff}  {text}{Environment.NewLine}");
                 }
                 catch (IOException) { } // il log non deve mai fermare l'app
             }
