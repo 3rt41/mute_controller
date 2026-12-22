@@ -188,15 +188,24 @@ namespace MuteController
             try
             {
                 Require(WaitFor(Ours, 10000), "sessione iniziale: " + watcher.Current);
-                var rival = Process.Start(Path.Combine(dir, "Rivale.exe"), "--rival \"" + file + "\"");
+                Process Launch() => Process.Start(Path.Combine(dir, "Rivale.exe"), "--rival \"" + file + "\"");
+                var rival = Launch();
                 try
                 {
-                    Require(WaitFor(() => !Ours() && watcher.Current != "", 15000), "la rivale non ha preso i pulsanti");
+                    // Non sempre Windows li assegna all'ultima arrivata: qui si prepara solo la situazione da provare.
+                    int launches = 1;
+                    while (!WaitFor(() => !Ours() && watcher.Current != "", 4000))
+                    {
+                        Require(launches++ < 5, "la rivale non ha preso i pulsanti");
+                        rival.Kill();
+                        rival.WaitForExit(3000);
+                        rival = Launch();
+                    }
                     var t = Stopwatch.StartNew();
                     mine.Dispose();
                     mine = Open();
                     Require(WaitFor(Ours, 3000), "pulsanti non ripresi: " + watcher.Current);
-                    inPlace = "ripresi in " + t.ElapsedMilliseconds + " ms";
+                    inPlace = "ripresi in " + t.ElapsedMilliseconds + " ms (rivale avviata " + launches + " volte)";
                     var manager = Wait(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
                     Wait(manager.GetCurrentSession().TryPauseAsync());
                     Require(WaitFor(() => { lock (got) return got.Contains("pause"); }, 3000), "pressione non arrivata a noi");

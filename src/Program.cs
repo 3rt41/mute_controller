@@ -202,8 +202,9 @@ namespace MuteController
                 lastOwner = watcher.Current;
                 Log.Write("Pulsanti multimediali assegnati a: " + (lastOwner == "" ? "nessuno" : lastOwner));
             }
-            // I primi tentativi subito, poi ogni 10 secondi: si riprova per tutta la call senza contesa continua.
-            if (watcher.CurrentIsOurs || (reclaims >= 5 && clock.ElapsedMilliseconds - lastReclaim < 10000)) return;
+            // Windows può impiegare 2 secondi ad assegnare i pulsanti alla sessione riaperta: riaprirla prima
+            // annullerebbe il tentativo. Dopo 5 tentativi si rallenta, senza rinunciare per tutta la call.
+            if (watcher.CurrentIsOurs || (reclaims > 0 && clock.ElapsedMilliseconds - lastReclaim < (reclaims < 5 ? 3000 : 10000))) return;
             reclaims++;
             lastReclaim = clock.ElapsedMilliseconds;
             // Riaprirla li riprende sempre; pausa e ripresa sulla stessa sessione solo a volte (misurato su Windows).
