@@ -9,7 +9,7 @@ App per Windows 10/11 che, con le CMF Buds Pro 2 connesse via Bluetooth, usa la 
 ## Uso
 
 1. Nell'app **Nothing X** sul telefono, imposta la *pressione singola* della Smart Dial su **Play/Pausa**.
-2. Scarica ed esegui [`MuteController-Setup.exe`](https://github.com/3rt41/mute_controller/raw/9306a6c1c1bd06bbe34742fd95b0de1a6b5ab2be/download/MuteController-Setup.exe): non servono permessi di amministratore e puoi scegliere l'avvio con Windows. L'installer non è firmato, quindi SmartScreen può mostrare un avviso. Si disinstalla da *Impostazioni → App*.
+2. Scarica ed esegui [`MuteController-Setup.exe`](https://github.com/3rt41/mute_controller/raw/03af6f4a99663d78febb073223db76a262323868/download/MuteController-Setup.exe): non servono permessi di amministratore e puoi scegliere l'avvio con Windows. L'installer non è firmato, quindi SmartScreen può mostrare un avviso. Si disinstalla da *Impostazioni → App*.
 3. Entra in una call e premi la rotella. Un avviso a schermo e un suono confermano il cambio.
 
 Icona vicino all'orologio: grigia = nessuna call, verde = microfono attivo, rossa = microfono disattivato.
@@ -17,9 +17,9 @@ A fine call (dopo 10 secondi senza app che usano il microfono) il microfono torn
 
 ## Se la pressione non fa nulla
 
-- Durante una call di prova: tasto destro sull'icona → **Impara pulsante…** → premi la rotella.
-- Se non viene rilevato niente, in chiamata le cuffie non inviano la pressione al PC. Scegli nell'app di call il **microfono del PC** invece di quello delle cuffie, così queste restano in modalità musica, e riprova.
-- **Apri registro eventi** mostra che cosa arriva a ogni pressione.
+- Tasto destro sull'icona → **Diagnosi rotella…**: due prove da 15 secondi che dicono se la pressione arriva al PC, se la riceve un'altra app o se le cuffie non la inviano quando il microfono è in uso.
+- Se in call le cuffie non inviano la pressione singola: in Nothing X imposta la **doppia pressione** su *Mute/Unmute*. Il microfono lo disattivano le cuffie; se lo comunicano a Windows, l'app lo mostra con icona, avviso e suono.
+- Se arriva un pulsante diverso da play/pausa: **Impara pulsante…**.
 - Se hai rinominato le cuffie, correggi `headset=` in **Apri impostazioni**.
 
 Nota: durante una call anche il tasto play/pausa della tastiera attiva e disattiva il microfono.
