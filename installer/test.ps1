@@ -25,7 +25,12 @@ $app = Start-Process $exe -PassThru
 Start-Sleep 4
 Check (-not $app.HasExited) 'app in esecuzione'
 Remove-ItemProperty $run MuteController
-Check ((Run .\MuteController-Setup.exe '/S') -eq 0) 'aggiornamento con app aperta'
+$sw = [Diagnostics.Stopwatch]::StartNew()
+$code = Run .\MuteController-Setup.exe '/S'
+"Aggiornamento: codice $code in $($sw.ElapsedMilliseconds) ms"
+Get-Content "$env:APPDATA\MuteController\log.txt" -Tail 8
+Check ($code -eq 0) 'aggiornamento con app aperta'
+Check ($sw.ElapsedMilliseconds -lt 9000) 'app chiusa senza attese'
 Check ($app.WaitForExit(1000) -and $app.ExitCode -eq 0) 'app chiusa in modo pulito'
 Check (-not (AutoStart)) 'scelta sull avvio automatico rispettata'
 

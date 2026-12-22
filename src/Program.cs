@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Media;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -23,10 +24,21 @@ namespace MuteController
             {
                 if (!first) { MessageBox.Show("Mute Controller è già attivo: cerca l'icona vicino all'orologio."); return 0; }
                 Application.EnableVisualStyles();
-                using (var app = new TrayApp()) Application.Run(app);
+                Application.Run(new TrayApp());
+                Log.Write("Chiusura completata");
+                Terminate();
                 return 0;
             }
         }
+
+        /// <summary>
+        /// Fine immediata, a pulizia già fatta: lo smontaggio di .NET e dei componenti audio può
+        /// bloccarsi, e un processo rimasto appeso impedirebbe gli aggiornamenti.
+        /// </summary>
+        public static void Terminate() => TerminateProcess(GetCurrentProcess(), 0);
+
+        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+        [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr process, uint code);
 
         public const string QuitEvent = "MuteController.Quit";
 
@@ -41,7 +53,12 @@ namespace MuteController
             var others = Process.GetProcessesByName(self.ProcessName)
                 .Where(p => p.Id != self.Id && p.SessionId == self.SessionId).ToList();
             using (quit) quit.Set();
-            return others.All(p => p.WaitForExit(10000)) ? 0 : 1;
+            foreach (var p in others.Where(p => !p.WaitForExit(10000)))
+            {
+                Log.Write("Istanza bloccata, terminata: " + p.Id);
+                p.Kill();
+            }
+            return others.All(p => p.WaitForExit(3000)) ? 0 : 1;
         }
     }
 
@@ -121,11 +138,12 @@ namespace MuteController
         /// <summary>L'installer attende la chiusura: se il thread UI non risponde si esce lo stesso, a microfono attivo.</summary>
         void QuitRequested()
         {
+            Log.Write("Chiusura richiesta dall'installer");
             ui.BeginInvoke((Action)ExitThread);
             Thread.Sleep(5000); // thread in background: a chiusura normale il processo è già finito
             Log.Write("Chiusura forzata");
             Task.Run(() => Audio.RestoreMuted()).Wait(3000);
-            Environment.Exit(0);
+            Program.Terminate();
         }
 
         async void Poll()
