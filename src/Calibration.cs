@@ -70,6 +70,10 @@ namespace MuteController
             string elsewhere = null;
             try
             {
+                // Come in una vera call: la sessione è già aperta quando si accende il microfono.
+                Current = modes[0];
+                ModeChanged?.Invoke();
+                await Task.Delay(settleMs / 2);
                 using (new Microphone(await Task.Run(() => Audio.DeviceNames()), Settings.Headset))
                     for (int i = 0; i < modes.Count && !closed; i++)
                     {
@@ -127,6 +131,7 @@ namespace MuteController
         {
             Settings.Media = best.Session;
             Settings.CallSignal = best.Call;
+            Settings.PressSeen = true;
             // Un pulsante insolito vale solo se si è ripetuto; quelli telefonici li gestisce già l'app.
             foreach (var b in best.Buttons)
                 if (b.Value >= 2 && !b.Key.StartsWith("hid:000B")) Settings.Buttons.Add(b.Key);

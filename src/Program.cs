@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Media;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -18,6 +19,7 @@ namespace MuteController
         {
             Settings.Load();
             if (args.Length == 2 && args[0] == "--selftest") return SelfTest.Run(args[1]);
+            if (args.Length == 2 && args[0] == "--rival") return SelfTest.Rival(args[1]);
             if (args.Length == 1 && args[0] == "--quit") return QuitRunning();
             using (new Mutex(true, "MuteController.SingleInstance", out bool first))
             {
@@ -57,12 +59,14 @@ namespace MuteController
 
     sealed class TrayApp : ApplicationContext
     {
+        const string SessionSource = "sessione multimediale";
         const int DebounceMs = 350;           // la stessa pressione può arrivare da più canali
         const int CallEndGraceMs = 10000;     // cambio cuffie o breve riapertura del mic: la call non è finita
         const string OffHook = "hid:000B:0020", OnHook = "hid:000B:0020:off";
         const int CallStartMs = 3000;         // entrando in call anche l'app di call può sganciare
         const int EchoMs = 400;               // reazioni immediate alla nostra segnalazione, non pressioni
         const int OffHookEchoMs = 1500;       // lo sgancio di conferma arriva dopo: contarlo annullerebbe la pressione
+        const int IdleMs = 300000;            // PC inutilizzato: l'audio silenzioso non deve impedire la sospensione
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
         readonly Control ui = new Control();
@@ -86,11 +90,11 @@ namespace MuteController
         long echoUntil, offHookEchoUntil;
         Calibration calibration;
         LiveLog live;
-        int reclaims, micChanges;
-        long lastReclaim;
+        int reclaims, micChanges, gestures;
+        long lastReclaim, sessionRetryAt;
         string lastOwner;
         AudioState audio = new AudioState();
-        bool polling, inCall, muted, learning, enabled = true, sessionBroken;
+        bool polling, inCall, muted, learning, pressed, enabled = true;
         readonly Stopwatch clock = Stopwatch.StartNew();
         long lastPress = -DebounceMs, lastMicUse;
 
@@ -150,13 +154,14 @@ namespace MuteController
                 if (next.MicInUse)
                 {
                     lastMicUse = clock.ElapsedMilliseconds;
-                    if (!inCall) { inCall = true; reclaims = 0; lastOwner = null; Log.Write("Microfono in uso: call iniziata"); }
+                    if (!inCall) { inCall = true; reclaims = gestures = 0; pressed = false; lastOwner = null; Log.Write("Microfono in uso: call iniziata"); }
                 }
                 else if (inCall && clock.ElapsedMilliseconds - lastMicUse > CallEndGraceMs)
                 {
                     inCall = false;
                     Log.Write("Call finita");
                     EndMute();
+                    TryOtherMode();
                 }
                 // Cambio non nostro (mute nativo delle cuffie, impostazioni di Windows): va mostrato lo stesso.
                 if (Armed && next.MicInUse && changesBefore == micChanges && next.MicOff != muted)
@@ -173,13 +178,25 @@ namespace MuteController
         }
 
         /// <summary>
+        /// In call è stato usato lo scatto e non è mai arrivata una pressione: la prossima call prova l'altra
+        /// modalità (call dichiarata o no). Si ferma alla prima pressione ricevuta.
+        /// </summary>
+        void TryOtherMode()
+        {
+            if (pressed || gestures == 0 || Settings.PressSeen) return;
+            Settings.CallSignal = !Settings.CallSignal;
+            Settings.Save();
+            Log.Write("Nessuna pressione ricevuta in questa call: la prossima userà la modalità telefono " + (Settings.CallSignal ? "accesa" : "spenta"));
+        }
+
+        /// <summary>
         /// I pulsanti Bluetooth arrivano solo alla sessione "corrente". Se un'altra app
-        /// (browser, app di call) la prende durante la call, la nostra va riaperta.
+        /// (browser, app di call) la prende durante la call, la nostra la riprende. Fuori dalle call no.
         /// </summary>
         async Task KeepControl()
         {
             foreach (string change in await Task.Run(() => watcher.Poll())) Log.Write("Altra app: " + change);
-            if (session == null) return;
+            if (session == null || !Armed) return;
             if (watcher.Current != lastOwner)
             {
                 lastOwner = watcher.Current;
@@ -189,9 +206,17 @@ namespace MuteController
             if (watcher.CurrentIsOurs || (reclaims >= 5 && clock.ElapsedMilliseconds - lastReclaim < 10000)) return;
             reclaims++;
             lastReclaim = clock.ElapsedMilliseconds;
+            // Prima sul posto; se non basta si riapre.
+            if (reclaims % 3 != 0) { session.Reclaim(); return; }
             session.Dispose();
             session = null;
             Refresh();
+        }
+
+        async void Forward(string id)
+        {
+            try { Log.Write("Fuori call, passato a: " + (await Task.Run(() => watcher.Forward(id)) ?? "nessun player")); }
+            catch (Exception e) { Log.Write("Inoltro al player: " + e.Message); }
         }
 
         void ShowLive()
@@ -234,11 +259,20 @@ namespace MuteController
             bool ours = learning || (Armed && (phone || Settings.Buttons.Contains(id)));
             // Il log su disco non deve rallentare l'hook di tastiera.
             Task.Run(() => Log.Write($"Pulsante {id} ({source}){(ours ? "" : " ignorato")}"));
-            if (!ours) return false;
+            if (!ours)
+            {
+                if (source == SessionSource && !inCall) Forward(id);
+                return false;
+            }
 
             long now = clock.ElapsedMilliseconds;
             bool repeat = now - lastPress < DebounceMs;
             lastPress = now;
+            if (Armed)
+            {
+                pressed = true;
+                if (!Settings.PressSeen && source != "tastiera") { Settings.PressSeen = true; Task.Run(() => Settings.Save()); }
+            }
             if (repeat) return true;
             // Rimandato: l'hook deve rispondere subito.
             if (learning) ui.BeginInvoke((Action)(() => Learned(id)));
@@ -287,6 +321,7 @@ namespace MuteController
             long now = clock.ElapsedMilliseconds;
             if (now - lastPress < DebounceMs) return;
             lastPress = now;
+            gestures++;
             Toggle();
         }
 
@@ -346,11 +381,11 @@ namespace MuteController
 
         void Refresh()
         {
-            bool wantSession = calibration != null ? calibration.Current.Session : learning || (Armed && Settings.Media);
-            if (wantSession && session == null && !sessionBroken)
+            bool wantSession = calibration != null ? calibration.Current.Session : learning || (enabled && audio.HeadsetConnected && Settings.Media && (inCall || IdleTime() < IdleMs));
+            if (wantSession && session == null && clock.ElapsedMilliseconds >= sessionRetryAt)
             {
-                try { session = new MediaSession(id => ui.BeginInvoke((Action)(() => OnButton(id, "sessione multimediale")))); }
-                catch (Exception e) { sessionBroken = true; Log.Write("Sessione multimediale non disponibile: " + e); }
+                try { session = new MediaSession(id => ui.BeginInvoke((Action)(() => OnButton(id, SessionSource)))); }
+                catch (Exception e) { sessionRetryAt = clock.ElapsedMilliseconds + 5000; Log.WriteOnce("Sessione multimediale non disponibile: " + e); }
             }
             else if (!wantSession && session != null)
             {
@@ -381,6 +416,15 @@ namespace MuteController
             string tip = "Mute Controller - " + status.Text;
             tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
         }
+
+        static long IdleTime()
+        {
+            var info = new LastInput { Size = 8 };
+            return GetLastInputInfo(ref info) ? unchecked((uint)Environment.TickCount - info.Time) : 0;
+        }
+
+        struct LastInput { public int Size; public uint Time; }
+        [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput info);
 
         static ToolStripMenuItem Check(string text, bool value, Action<bool> changed)
         {

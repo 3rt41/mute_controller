@@ -15,7 +15,7 @@ namespace MuteController
         static readonly string[] DefaultButtons = { "playpause", "play", "pause" };
 
         public static string Headset = "Buds Pro 2";
-        public static bool Sounds = true, Gesture = true, CallSignal = true, Media = true;
+        public static bool Sounds = true, Gesture = true, CallSignal = true, Media = true, PressSeen = false;
         public static HashSet<string> Buttons = new HashSet<string>(DefaultButtons);
 
         public static void ResetButtons() { Buttons = new HashSet<string>(DefaultButtons); Save(); }
@@ -35,6 +35,7 @@ namespace MuteController
                     case "sounds": Sounds = value != "0"; break;
                     case "gesture": Gesture = value != "0"; break;
                     case "callsignal": CallSignal = value != "0"; break;
+                    case "pressseen": PressSeen = value == "1"; break;
                     case "media": Media = value != "0"; break;
                     case "buttons":
                         Buttons = new HashSet<string>(value.Split(',').Select(b => b.Trim()).Where(b => b.Length > 0));
@@ -53,6 +54,8 @@ namespace MuteController
             "gesture=" + (Gesture ? "1" : "0"),
             "# Dichiara la call alle cuffie, per ricevere la pressione in modalità telefono (1/0)",
             "callsignal=" + (CallSignal ? "1" : "0"),
+            "# La pressione è già stata ricevuta in call: la modalità sopra non cambia più da sola (1/0)",
+            "pressseen=" + (PressSeen ? "1" : "0"),
             "# Riceve play/pausa come sessione multimediale (1/0)",
             "media=" + (Media ? "1" : "0"),
             "# Pulsanti che attivano e disattivano il microfono durante le call",

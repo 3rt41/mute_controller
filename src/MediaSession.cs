@@ -10,6 +10,8 @@ namespace MuteController
     /// Sessione multimediale silenziosa. Windows consegna play/pausa delle cuffie Bluetooth
     /// alla sessione in riproduzione, spesso senza generare alcun tasto: durante la call
     /// quella sessione siamo noi, quindi riceviamo la pressione al posto del player musicale.
+    /// Schema (sessione sempre aperta, ripresa sul posto, stato speculare) ispirato a
+    /// Dial Control, https://github.com/Yuvraj675/dial-control (MIT).
     /// </summary>
     sealed class MediaSession : IDisposable
     {
@@ -20,8 +22,9 @@ namespace MuteController
         public MediaSession(Action<string> onButton)
         {
             this.onButton = onButton;
-            string path = Path.Combine(Settings.Folder, "silence.wav");
-            File.WriteAllBytes(path, Wav.Tone(0, 2000));
+            // Mai riscriverlo: può essere ancora aperto dalla sessione precedente.
+            string path = Path.Combine(Settings.Folder, "silence10.wav");
+            if (!File.Exists(path)) File.WriteAllBytes(path, Wav.Tone(0, 10000));
 
             player = new MediaPlayer { IsLoopingEnabled = true };
             player.MediaFailed += (s, e) => Log.Write("Sessione multimediale: " + e.Error + " " + e.ErrorMessage);
@@ -34,6 +37,15 @@ namespace MuteController
             controls.DisplayUpdater.MusicProperties.Title = "Mute Controller";
             controls.DisplayUpdater.Update();
             player.Source = MediaSource.CreateFromUri(new Uri(path));
+            player.Play();
+            controls.PlaybackStatus = MediaPlaybackStatus.Playing;
+        }
+
+        /// <summary>Torna la sessione corrente dopo che un'altra app ha preso i pulsanti.</summary>
+        public void Reclaim()
+        {
+            controls.PlaybackStatus = MediaPlaybackStatus.Paused;
+            player.Pause();
             player.Play();
             controls.PlaybackStatus = MediaPlaybackStatus.Playing;
         }

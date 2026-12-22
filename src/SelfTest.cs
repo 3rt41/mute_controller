@@ -34,6 +34,7 @@ namespace MuteController
                 return "OK [" + string.Join("; ", CallControl.Describe()) + "]";
             });
             Test("sessione", Session);
+            Test("app rivale", RivalTest);
             Test("rotella", () =>
             {
                 // (ms, volume): campioni ogni 40 ms dopo 1 s di quiete
@@ -159,6 +160,65 @@ namespace MuteController
                 }
             }
             return "OK [" + string.Join(",", got) + "] play ridondante: " + redundant;
+        }
+
+        /// <summary>Un'altra app che prende i pulsanti: annota quelli che riceve. Finisce quando sparisce il file.</summary>
+        public static int Rival(string file)
+        {
+            using (var s = new MediaSession(id => { try { File.AppendAllText(file, id + " "); } catch (IOException) { } }))
+                WaitFor(() => !File.Exists(file), 40000);
+            return 0;
+        }
+
+        static string RivalTest()
+        {
+            // Copia con altro nome: per Windows è un'app diversa.
+            string dir = Path.Combine(Path.GetTempPath(), "rivale-" + Process.GetCurrentProcess().Id), file = Path.Combine(dir, "ricevuti.txt");
+            Directory.CreateDirectory(dir);
+            foreach (string f in Directory.GetFiles(AppDomain.CurrentDomain.BaseDirectory, "MuteController.exe*"))
+                File.Copy(f, Path.Combine(dir, Path.GetFileName(f).Replace("MuteController", "Rivale")));
+            File.WriteAllText(file, "");
+            var got = new List<string>();
+            var watcher = new SessionWatcher();
+            bool Ours() { Task.Run(() => watcher.Poll()).Wait(); return watcher.CurrentIsOurs; }
+            string Rivals() { try { return File.ReadAllText(file); } catch (IOException) { return ""; } }
+            string inPlace;
+            using (var mine = new MediaSession(id => { lock (got) got.Add(id); }))
+            {
+                Require(WaitFor(Ours, 10000), "sessione iniziale: " + watcher.Current);
+                var rival = Process.Start(Path.Combine(dir, "Rivale.exe"), "--rival \"" + file + "\"");
+                try
+                {
+                    Require(WaitFor(() => !Ours() && watcher.Current != "", 15000), "la rivale non ha preso i pulsanti");
+                    var t = Stopwatch.StartNew();
+                    mine.Reclaim();
+                    Require(WaitFor(Ours, 3000), "pulsanti non ripresi: " + watcher.Current);
+                    inPlace = "ripresi in " + t.ElapsedMilliseconds + " ms";
+                    var manager = Wait(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
+                    Wait(manager.GetCurrentSession().TryPauseAsync());
+                    Require(WaitFor(() => { lock (got) return got.Contains("pause"); }, 3000), "pressione non arrivata a noi");
+                    Require(Rivals() == "", "pressione arrivata alla rivale");
+                    string to = Task.Run(() => watcher.Forward("pause")).Result;
+                    Require(WaitFor(() => Rivals().Contains("pause"), 3000), "inoltro non arrivato: " + to);
+                }
+                finally
+                {
+                    File.Delete(file);
+                    if (!rival.WaitForExit(5000)) rival.Kill();
+                    rival.WaitForExit(5000);
+                    Directory.Delete(dir, true);
+                }
+            }
+            // Riaperture immediate; per confronto, la vecchia riscrittura del file in uso.
+            int errors = 0;
+            string old = Path.Combine(Settings.Folder, "silence10.wav");
+            for (int i = 0; i < 8; i++)
+                using (new MediaSession(_ => { }))
+                {
+                    WaitFor(() => false, 200);
+                    try { using (File.Open(old, FileMode.Open, FileAccess.Write, FileShare.Read)) { } } catch (IOException) { errors++; }
+                }
+            return "OK " + inPlace + "; file bloccato mentre la sessione è aperta: " + errors + "/8";
         }
 
         static T Wait<T>(Windows.Foundation.IAsyncOperation<T> op)

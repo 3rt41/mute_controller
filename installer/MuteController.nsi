@@ -5,7 +5,7 @@ Unicode true
 !include Sections.nsh
 
 !define NAME "Mute Controller"
-!define VERSION "1.8.1"
+!define VERSION "1.9.0"
 !define EXE "MuteController.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MuteController"
 !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
@@ -94,6 +94,7 @@ Section "Uninstall"
   Delete "$APPDATA\MuteController\settings.ini"
   Delete "$APPDATA\MuteController\log.txt"
   Delete "$APPDATA\MuteController\silence.wav"
+  Delete "$APPDATA\MuteController\silence10.wav"
   RMDir "$APPDATA\MuteController"
   DeleteRegValue HKCU "${RUN_KEY}" "MuteController"
   DeleteRegKey HKCU "${UNINST_KEY}"

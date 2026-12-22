@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
 namespace MuteController
@@ -36,7 +37,7 @@ namespace MuteController
                     if (IsUsb(path)) continue; // cuffie USB: non sono le nostre
                     var h = CreateFile(path, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
                     if (h.IsInvalid) { Log.Write("Controllo chiamate non apribile (" + Marshal.GetLastWin32Error() + "): " + path); continue; }
-                    if (Signal(h, true)) { devices.Add(h); Log.Write("Call segnalata alle cuffie: " + path); }
+                    if (Declare(h)) { devices.Add(h); Log.Write("Call segnalata alle cuffie: " + path); }
                     else h.Dispose();
                 }
                 if (devices.Count == 0) Log.Write("Nessun controllo chiamate Bluetooth utilizzabile");
@@ -49,9 +50,19 @@ namespace MuteController
             lock (gate)
                 foreach (var h in devices)
                 {
-                    bool closed = Signal(h, false), opened = Signal(h, true);
-                    Log.Write("Call ridichiarata alle cuffie" + (closed && opened ? "" : " (rifiutata)"));
+                    Log.Write("Call ridichiarata alle cuffie" + (Declare(h) ? "" : " (rifiutata)"));
                 }
+        }
+
+        /// <summary>
+        /// Le cuffie reagiscono al passaggio "nessuna call" -> "call": se era rimasta dichiarata (app
+        /// terminata a metà call), dichiararla di nuovo non avrebbe effetto. La pausa rende visibile il passaggio.
+        /// </summary>
+        static bool Declare(SafeFileHandle device)
+        {
+            Signal(device, false);
+            Thread.Sleep(150);
+            return Signal(device, true);
         }
 
         public void Dispose()

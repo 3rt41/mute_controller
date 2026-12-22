@@ -7,7 +7,8 @@ App per Windows 10/11 che, con le CMF Buds Pro 2 connesse via Bluetooth, usa la 
 
 - Agisce solo sul microfono: l'audio di sistema e il volume non vengono toccati.
 - Funziona con qualsiasi app di call (Teams, Zoom, Meet…), perché agisce sul microfono a livello di Windows. Per questo l'icona del microfono *dentro* l'app di call può restare "attiva".
-- Fuori dalle call la rotella fa quello che faceva prima.
+- Fuori dalle call la rotella fa quello che faceva prima: play/pausa viene passato al player.
+- Con le cuffie connesse l'app tiene aperto un audio silenzioso, che serve a ricevere la pressione (si ferma dopo 5 minuti di PC inutilizzato). Se le cuffie sono collegate anche al telefono, può ritardarne l'audio.
 
 ## Uso
 
@@ -21,6 +22,7 @@ A fine call (dopo 10 secondi senza app che usano il microfono) il microfono torn
 ## Se la pressione non fa nulla
 
 - Usa lo scatto avanti e indietro: non dipende dalla pressione.
+- Se in una call usi lo scatto e non arriva nessuna pressione, dalla call successiva l'app prova da sola l'altra modalità, finché non trova quella giusta.
 - **Pressione in modalità telefono**, nel menu, dichiara la call alle cuffie e usa il loro comando telefonico come toggle. Un'app di call che gestisce lo stesso comando potrebbe invece chiudere la call: provala prima in una call di prova e, se succede, disattivala.
 - Se le cuffie sono collegate anche al telefono, la pressione può andare al telefono: disattiva lì il Bluetooth e riprova.
 - **Registro in tempo reale** (doppio clic sull'icona): mostra ogni comando della rotella nel momento in cui arriva e cosa ne fa l'app. **Copia tutto** prepara il testo da incollare in una segnalazione.
@@ -41,3 +43,7 @@ dotnet build src -c Release -o out && mkdir -p dist && makensis installer/MuteCo
 
 GitHub Actions compila l'installer a ogni push e lo prova su Windows (`installer/test.ps1`).
 `MuteController.exe --selftest risultato.txt` verifica i componenti sul PC; va eseguito senza call aperte.
+
+## Riconoscimenti
+
+Il modo di ricevere la pressione dalla sessione multimediale è ispirato a [Dial Control](https://github.com/Yuvraj675/dial-control) (licenza MIT).
