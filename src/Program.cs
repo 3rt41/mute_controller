@@ -105,7 +105,7 @@ namespace MuteController
                 }
                 Refresh();
             }
-            catch (Exception e) { Log.Write("Lettura audio: " + e.Message); }
+            catch (Exception e) { Log.WriteOnce("Lettura audio: " + e.Message); }
             finally { polling = false; }
         }
 
@@ -135,15 +135,15 @@ namespace MuteController
                 bool? result = await Task.Run(() => Audio.ToggleMute());
                 if (result == null) { osd.Say("Nessun microfono trovato", Color.DimGray); return; }
                 muted = result.Value;
-                Log.Write(muted ? "Microfono MUTO" : "Microfono ATTIVO");
-                osd.Say(muted ? "Microfono MUTO" : "Microfono ATTIVO", muted ? Color.Firebrick : Color.SeaGreen);
+                Log.Write(muted ? "Microfono DISATTIVATO" : "Microfono ATTIVATO");
+                osd.Say(muted ? "Microfono DISATTIVATO" : "Microfono ATTIVATO", muted ? Color.Firebrick : Color.SeaGreen);
                 if (Settings.Sounds) new SoundPlayer(new MemoryStream(Wav.Tone(muted ? 330 : 660, 130))).Play();
                 Refresh();
             }
             catch (Exception e)
             {
-                Log.Write("Mute non riuscito: " + e);
-                osd.Say("Mute NON riuscito", Color.DarkOrange);
+                Log.Write("Cambio stato del microfono non riuscito: " + e);
+                osd.Say("Microfono: cambio NON riuscito", Color.DarkOrange);
             }
         }
 
@@ -192,7 +192,7 @@ namespace MuteController
             status.Text = !enabled ? "Disattivato"
                 : !audio.HeadsetConnected ? "Cuffie \"" + Settings.Headset + "\" non connesse"
                 : !inCall ? "In attesa di una call"
-                : muted ? "In call: microfono MUTO" : "In call: microfono attivo";
+                : muted ? "In call: microfono DISATTIVATO" : "In call: microfono attivo";
             string tip = "Mute Controller - " + status.Text;
             tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
         }

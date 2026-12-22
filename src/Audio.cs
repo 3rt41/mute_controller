@@ -113,7 +113,7 @@ namespace MuteController
                     if (list.Item(i, out IMMDevice d) != 0) continue;
                     // Un dispositivo Bluetooth può sparire a metà enumerazione: non deve bloccare gli altri.
                     try { action(d); }
-                    catch (COMException e) { Log.Write("Dispositivo audio saltato: " + e.Message); }
+                    catch (COMException e) { Log.WriteOnce("Dispositivo audio saltato: " + e.Message); }
                     finally { Release(d); }
                 }
             }

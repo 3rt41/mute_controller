@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 
 namespace MuteController
 {
@@ -45,7 +46,7 @@ namespace MuteController
             "headset=" + Headset,
             "# Segnale acustico a ogni cambio di stato (1/0)",
             "sounds=" + (Sounds ? "1" : "0"),
-            "# Pulsanti che attivano il mute",
+            "# Pulsanti che attivano e disattivano il microfono durante le call",
             "buttons=" + string.Join(",", Buttons),
         }, Encoding.UTF8);
     }
@@ -54,6 +55,14 @@ namespace MuteController
     {
         static readonly object Gate = new object();
         public static string FilePath => Path.Combine(Settings.Folder, "log.txt");
+
+        static string lastRepeated;
+
+        /// <summary>Per errori che si ripetono a ogni lettura: scrive solo quando il testo cambia.</summary>
+        public static void WriteOnce(string text)
+        {
+            if (Interlocked.Exchange(ref lastRepeated, text) != text) Write(text);
+        }
 
         public static void Write(string text)
         {
