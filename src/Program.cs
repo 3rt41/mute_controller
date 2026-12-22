@@ -23,7 +23,7 @@ namespace MuteController
             {
                 if (!first) { MessageBox.Show("Mute Controller è già attivo: cerca l'icona vicino all'orologio."); return 0; }
                 Application.EnableVisualStyles();
-                using (var app = new TrayApp()) Application.Run(app);
+                using (var app = new TrayApp()) { Log.Write("T loop"); Application.Run(app); Log.Write("T fine loop"); } Log.Write("T fine main");
                 return 0;
             }
         }
@@ -86,6 +86,7 @@ namespace MuteController
         {
             ui.CreateControl();
             _ = ui.Handle;
+            Log.Write("T ctor");
             keyboard = new KeyboardHook(id => OnButton(id, "tastiera"));
             raw = new RawButtons(id => OnButton(id, "HID"));
 
@@ -107,7 +108,7 @@ namespace MuteController
             menu.Items.Add("Esci", null, (s, e) => ExitThread());
             tray.ContextMenuStrip = menu;
 
-            quitWait = ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => ui.BeginInvoke((Action)ExitThread), null, -1, true);
+            quitWait = ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => { Log.Write("T segnale"); ui.BeginInvoke((Action)ExitThread); }, null, -1, true);
 
             learnTimeout.Tick += (s, e) => { StopLearning(); osd.Say("Nessun pulsante ricevuto", Color.DimGray); };
             poll.Tick += (s, e) => Poll();
@@ -382,13 +383,21 @@ namespace MuteController
         protected override void ExitThreadCore()
         {
             poll.Stop();
+            Log.Write("T fase 1");
             quitWait.Unregister(null);
+            Log.Write("T fase 2");
             tray.Visible = false;
+            Log.Write("T fase 3");
             keyboard.Dispose();
+            Log.Write("T fase 4");
             raw.Dispose();
+            Log.Write("T fase 5");
             session?.Dispose();
+            Log.Write("T fase 6");
             volume?.Dispose();
+            Log.Write("T fase 7");
             call?.Dispose();
+            Log.Write("T fase 8");
             // Mai lasciare il microfono muto senza l'app che lo segnala.
             try { Task.Run(() => Audio.RestoreMuted()).Wait(3000); }
             catch (AggregateException e) { Log.Write("Ripristino microfono: " + e.InnerException?.Message); }

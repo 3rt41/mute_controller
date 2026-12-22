@@ -23,18 +23,22 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: MuteController-Setup
-      - name: tmp gc check
-        shell: powershell
+      - name: tmp stress
+        shell: pwsh
         run: |
-          Add-Type @'
-          using System; using System.Threading; using System.Runtime.CompilerServices;
-          public static class G {
-            static RegisteredWaitHandle keep; static int hits;
-            [MethodImpl(MethodImplOptions.NoInlining)] static void Reg(EventWaitHandle e, bool k){ var r=ThreadPool.RegisterWaitForSingleObject(e,(s,t)=>Interlocked.Increment(ref hits),null,-1,true); if(k) keep=r; }
-            public static int Run(bool k){ hits=0; var e=new EventWaitHandle(false,EventResetMode.AutoReset); Reg(e,k); for(int i=0;i<3;i++){GC.Collect();GC.WaitForPendingFinalizers();} Thread.Sleep(300); e.Set(); Thread.Sleep(1000); GC.KeepAlive(e); return hits; }
+          Start-Process .\MuteController-Setup.exe /S -Wait
+          $e="$env:LOCALAPPDATA\Programs\MuteController\MuteController.exe"; $l="$env:APPDATA\MuteController\log.txt"
+          $end=(Get-Date).AddSeconds(100); $i=0; $bad=0
+          while ((Get-Date) -lt $end) {
+            $i++; Remove-Item $l -ErrorAction Ignore
+            $a=Start-Process $e -PassThru; Start-Sleep -Milliseconds (500 + 700*($i%6))
+            $t=[Diagnostics.Stopwatch]::StartNew(); $q=Start-Process $e '--quit' -PassThru; $null=$q.WaitForExit(15000)
+            "STRESS $i ms=$($t.ElapsedMilliseconds) code=$($q.ExitCode) exited=$($a.HasExited)"
+            if ($q.ExitCode -ne 0 -or $t.ElapsedMilliseconds -gt 3000) { $bad++; Get-Content $l | % { "STRESS   $_" }; "STRESS   threads: " + (($a.Threads | group WaitReason | % { "$($_.Name)=$($_.Count)" }) -join ' ') }
+            if (-not $a.HasExited) { $a.Kill(); $a.WaitForExit() }
+            if ($bad -ge 4) { break }
           }
-          '@
-          "GCCHECK senza riferimento: $([G]::Run($false))  con riferimento: $([G]::Run($true))"
+          "STRESS totale $i lenti/falliti $bad"
       - name: Install, self-test, upgrade, uninstall
         shell: pwsh
         run: installer/test.ps1
