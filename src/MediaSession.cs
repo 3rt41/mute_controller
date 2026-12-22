@@ -35,12 +35,19 @@ namespace MuteController
             controls.DisplayUpdater.Update();
             player.Source = MediaSource.CreateFromUri(new Uri(path));
             player.Play();
-            // Sempre "Playing": ogni pressione della rotella resta un comando per noi.
             controls.PlaybackStatus = MediaPlaybackStatus.Playing;
         }
 
-        void Pressed(SystemMediaTransportControls s, SystemMediaTransportControlsButtonPressedEventArgs e) =>
+        void Pressed(SystemMediaTransportControls s, SystemMediaTransportControlsButtonPressedEventArgs e)
+        {
+            // Le cuffie alternano pausa e play in base allo stato che Windows comunica loro: va
+            // aggiornato come farebbe un vero player, altrimenti una pressione su due può perdersi.
+            // L'audio silenzioso intanto continua, così la sessione resta viva.
+            if (e.Button == SystemMediaTransportControlsButton.Play) controls.PlaybackStatus = MediaPlaybackStatus.Playing;
+            else if (e.Button == SystemMediaTransportControlsButton.Pause || e.Button == SystemMediaTransportControlsButton.Stop)
+                controls.PlaybackStatus = MediaPlaybackStatus.Paused;
             onButton(e.Button.ToString().ToLowerInvariant());
+        }
 
         public void Dispose()
         {

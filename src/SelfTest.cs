@@ -131,6 +131,7 @@ namespace MuteController
         static string Session()
         {
             var got = new List<string>();
+            string redundant;
             using (new MediaSession(id => { lock (got) got.Add(id); }))
             {
                 var manager = Wait(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
@@ -140,14 +141,24 @@ namespace MuteController
                 var watcher = new SessionWatcher();
                 Require(WaitFor(() => { Task.Run(() => watcher.Poll()).Wait(); return watcher.CurrentIsOurs; }, 5000),
                     "pulsanti assegnati a: " + watcher.Current);
-                // Stesso percorso che Windows usa per i comandi delle cuffie.
-                for (int i = 1; i <= 2; i++)
+                // Un "play" mentre siamo già in riproduzione: è il caso che si perdeva?
+                Wait(Mine().TryPlayAsync());
+                WaitFor(() => { lock (got) return got.Count > 0; }, 1500);
+                lock (got) { redundant = got.Count > 0 ? "consegnato" : "SCARTATO"; got.Clear(); }
+
+                // Pressioni alternate, come quelle delle cuffie: ognuna deve arrivare e aggiornare lo stato.
+                for (int i = 1; i <= 6; i++)
                 {
-                    Wait(Mine().TryPauseAsync());
-                    Require(WaitFor(() => { lock (got) return got.Count >= i; }, 5000), "pressione " + i + " non ricevuta");
+                    bool pause = i % 2 == 1;
+                    Wait(pause ? Mine().TryPauseAsync() : Mine().TryPlayAsync());
+                    Require(WaitFor(() => { lock (got) return got.Count >= i; }, 3000), "pressione " + i + " non ricevuta");
+                    var expected = pause ? GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused : GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+                    Require(WaitFor(() => Mine()?.GetPlaybackInfo().PlaybackStatus == expected, 3000), "stato non aggiornato dopo la pressione " + i);
+                    Task.Run(() => watcher.Poll()).Wait();
+                    Require(watcher.CurrentIsOurs, "controllo perso dopo la pressione " + i);
                 }
             }
-            return "OK [" + string.Join(",", got) + "]";
+            return "OK [" + string.Join(",", got) + "] play ridondante: " + redundant;
         }
 
         static T Wait<T>(Windows.Foundation.IAsyncOperation<T> op)

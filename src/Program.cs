@@ -90,6 +90,7 @@ namespace MuteController
         Diagnosis diagnosis;
         LiveLog live;
         int reclaims, micChanges;
+        long lastReclaim;
         string lastOwner;
         AudioState audio = new AudioState();
         bool polling, inCall, muted, learning, enabled = true, sessionBroken;
@@ -195,8 +196,10 @@ namespace MuteController
                 lastOwner = watcher.Current;
                 Log.Write("Pulsanti multimediali assegnati a: " + (lastOwner == "" ? "nessuno" : lastOwner));
             }
-            if (watcher.CurrentIsOurs || reclaims >= 10) return; // limite: niente contesa infinita
+            // I primi tentativi subito, poi ogni 10 secondi: si riprova per tutta la call senza contesa continua.
+            if (watcher.CurrentIsOurs || (reclaims >= 5 && clock.ElapsedMilliseconds - lastReclaim < 10000)) return;
             reclaims++;
+            lastReclaim = clock.ElapsedMilliseconds;
             session.Dispose();
             session = null;
             Refresh();
