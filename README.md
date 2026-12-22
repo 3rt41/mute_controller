@@ -12,7 +12,7 @@ App per Windows 10/11 che, con le CMF Buds Pro 2 connesse via Bluetooth, usa la 
 ## Uso
 
 1. Nell'app **Nothing X** sul telefono, imposta la *pressione singola* della Smart Dial su **Play/Pausa**.
-2. Scarica ed esegui [`MuteController-Setup.exe`](https://github.com/3rt41/mute_controller/raw/83683874e5bcf47056f67f0b5641e42a40431a29/download/MuteController-Setup.exe): non servono permessi di amministratore e puoi scegliere l'avvio con Windows. L'installer non è firmato, quindi SmartScreen può mostrare un avviso. Si disinstalla da *Impostazioni → App*.
+2. Scarica ed esegui [`MuteController-Setup.exe`](https://github.com/3rt41/mute_controller/raw/d5e8f0420e4f966c19e5217a352c05f148a2b652/download/MuteController-Setup.exe): non servono permessi di amministratore e puoi scegliere l'avvio con Windows. L'installer non è firmato, quindi SmartScreen può mostrare un avviso. Si disinstalla da *Impostazioni → App*.
 3. Entra in una call e gira la rotella di uno scatto e subito indietro, oppure premila. Un avviso a schermo e un suono confermano il cambio.
 
 Icona vicino all'orologio: grigia = nessuna call, verde = microfono attivo, rossa = microfono disattivato.
