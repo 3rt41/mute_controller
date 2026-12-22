@@ -23,6 +23,18 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: MuteController-Setup
+      - name: tmp gc check
+        shell: powershell
+        run: |
+          Add-Type @'
+          using System; using System.Threading; using System.Runtime.CompilerServices;
+          public static class G {
+            static RegisteredWaitHandle keep; static int hits;
+            [MethodImpl(MethodImplOptions.NoInlining)] static void Reg(EventWaitHandle e, bool k){ var r=ThreadPool.RegisterWaitForSingleObject(e,(s,t)=>Interlocked.Increment(ref hits),null,-1,true); if(k) keep=r; }
+            public static int Run(bool k){ hits=0; var e=new EventWaitHandle(false,EventResetMode.AutoReset); Reg(e,k); for(int i=0;i<3;i++){GC.Collect();GC.WaitForPendingFinalizers();} Thread.Sleep(300); e.Set(); Thread.Sleep(1000); GC.KeepAlive(e); return hits; }
+          }
+          '@
+          "GCCHECK senza riferimento: $([G]::Run($false))  con riferimento: $([G]::Run($true))"
       - name: Install, self-test, upgrade, uninstall
         shell: pwsh
         run: installer/test.ps1

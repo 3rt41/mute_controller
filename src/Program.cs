@@ -65,6 +65,7 @@ namespace MuteController
         readonly System.Windows.Forms.Timer learnTimeout = new System.Windows.Forms.Timer { Interval = 20000 };
 
         readonly EventWaitHandle quit = new EventWaitHandle(false, EventResetMode.AutoReset, Program.QuitEvent);
+        readonly RegisteredWaitHandle quitWait; // senza riferimento il GC annullerebbe l'attesa
 
         readonly SessionWatcher watcher = new SessionWatcher();
         MediaSession session;
@@ -106,7 +107,7 @@ namespace MuteController
             menu.Items.Add("Esci", null, (s, e) => ExitThread());
             tray.ContextMenuStrip = menu;
 
-            ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => ui.BeginInvoke((Action)ExitThread), null, -1, true);
+            quitWait = ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => ui.BeginInvoke((Action)ExitThread), null, -1, true);
 
             learnTimeout.Tick += (s, e) => { StopLearning(); osd.Say("Nessun pulsante ricevuto", Color.DimGray); };
             poll.Tick += (s, e) => Poll();
@@ -381,6 +382,7 @@ namespace MuteController
         protected override void ExitThreadCore()
         {
             poll.Stop();
+            quitWait.Unregister(null);
             tray.Visible = false;
             keyboard.Dispose();
             raw.Dispose();
