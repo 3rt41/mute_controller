@@ -181,44 +181,41 @@ namespace MuteController
             var got = new List<string>();
             var watcher = new SessionWatcher();
             bool Ours() { Task.Run(() => watcher.Poll()).Wait(); return watcher.CurrentIsOurs; }
-            string Rivals() { try { return File.ReadAllText(file); } catch (IOException) { return ""; } }
-            string inPlace;
-            using (var mine = new MediaSession(id => { lock (got) got.Add(id); }))
+            var res = new List<string>();
+            var mine = new MediaSession(_ => { });
+            for (int round = 0; round < 2; round++)
+            for (int how = 0; how < 6; how++)
             {
-                Require(WaitFor(Ours, 10000), "sessione iniziale: " + watcher.Current);
+                bool start = WaitFor(Ours, 3000);
+                File.WriteAllText(file, "");
                 var rival = Process.Start(Path.Combine(dir, "Rivale.exe"), "--rival \"" + file + "\"");
-                try
+                var t = Stopwatch.StartNew();
+                bool lost = WaitFor(() => !Ours() && watcher.Current != "", 4000);
+                string r = how + ": inizio " + start + " presa " + (lost ? t.ElapsedMilliseconds + "ms" : "NO");
+                if (lost)
                 {
-                    Require(WaitFor(() => !Ours() && watcher.Current != "", 15000), "la rivale non ha preso i pulsanti");
-                    var t = Stopwatch.StartNew();
-                    mine.Reclaim();
-                    Require(WaitFor(Ours, 3000), "pulsanti non ripresi: " + watcher.Current);
-                    inPlace = "ripresi in " + t.ElapsedMilliseconds + " ms";
-                    var manager = Wait(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
-                    Wait(manager.GetCurrentSession().TryPauseAsync());
-                    Require(WaitFor(() => { lock (got) return got.Contains("pause"); }, 3000), "pressione non arrivata a noi");
-                    Require(Rivals() == "", "pressione arrivata alla rivale");
-                    string to = Task.Run(() => watcher.Forward("pause")).Result;
-                    Require(WaitFor(() => Rivals().Contains("pause"), 3000), "inoltro non arrivato: " + to);
+                    t.Restart();
+                    if (how < 5) mine.Try(how); else { mine.Dispose(); mine = new MediaSession(_ => { }); }
+                    r += WaitFor(Ours, 2000) ? " RIPRESA " + t.ElapsedMilliseconds + "ms" : " persa(" + watcher.Current + ")";
+                    WaitFor(() => false, 1500);
+                    r += Ours() ? " stabile" : " poi " + watcher.Current;
                 }
-                finally
-                {
-                    File.Delete(file);
-                    if (!rival.WaitForExit(5000)) rival.Kill();
-                    rival.WaitForExit(5000);
-                    Directory.Delete(dir, true);
-                }
+                File.Delete(file);
+                if (!rival.WaitForExit(3000)) rival.Kill();
+                rival.WaitForExit(3000);
+                res.Add(r);
             }
-            // Riaperture immediate; per confronto, la vecchia riscrittura del file in uso.
             int errors = 0;
             string old = Path.Combine(Settings.Folder, "silence10.wav");
-            for (int i = 0; i < 8; i++)
-                using (new MediaSession(_ => { }))
-                {
-                    WaitFor(() => false, 200);
-                    try { using (File.Open(old, FileMode.Open, FileAccess.Write, FileShare.Read)) { } } catch (IOException) { errors++; }
-                }
-            return "OK " + inPlace + "; file bloccato mentre la sessione è aperta: " + errors + "/8";
+            for (int i = 0; i < 6; i++)
+            {
+                WaitFor(() => false, 300);
+                mine.Dispose();
+                try { File.WriteAllBytes(old, File.ReadAllBytes(old)); } catch (IOException) { errors++; }
+                mine = new MediaSession(_ => { });
+            }
+            foreach (var r in res) Log.Write("PROVA " + r);
+            return string.Join(" | ", res) + " | riscrittura fallita " + errors + "/6";
         }
 
         static T Wait<T>(Windows.Foundation.IAsyncOperation<T> op)

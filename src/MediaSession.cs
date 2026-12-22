@@ -50,6 +50,15 @@ namespace MuteController
             controls.PlaybackStatus = MediaPlaybackStatus.Playing;
         }
 
+        public void Try(int how)
+        {
+            void Set(MediaPlaybackStatus st) => controls.PlaybackStatus = st;
+            if (how == 0) { Reclaim(); return; }
+            if (how == 1 || how == 2) { Set(MediaPlaybackStatus.Paused); player.Pause(); System.Threading.Thread.Sleep(how == 1 ? 150 : 600); player.Play(); Set(MediaPlaybackStatus.Playing); return; }
+            if (how == 3) { controls.IsEnabled = false; System.Threading.Thread.Sleep(150); controls.IsEnabled = true; Set(MediaPlaybackStatus.Playing); controls.DisplayUpdater.Update(); return; }
+            if (how == 4) { Set(MediaPlaybackStatus.Stopped); System.Threading.Thread.Sleep(150); Set(MediaPlaybackStatus.Playing); }
+        }
+
         void Pressed(SystemMediaTransportControls s, SystemMediaTransportControlsButtonPressedEventArgs e)
         {
             // Le cuffie alternano pausa e play in base allo stato che Windows comunica loro: va
