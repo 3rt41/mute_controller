@@ -52,7 +52,7 @@ namespace MuteController
         const string OffHook = "hid:000B:0020", OnHook = "hid:000B:0020:off";
         const int CallStartMs = 3000;         // entrando in call anche l'app di call può sganciare
         const int EchoMs = 400;               // reazioni immediate alla nostra segnalazione, non pressioni
-        const int OffHookEchoMs = 1000;       // lo sgancio di conferma può tardare: se ne scarta uno solo
+        const int OffHookEchoMs = 1500;       // lo sgancio di conferma arriva dopo: contarlo annullerebbe la pressione
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
         readonly Control ui = new Control();
@@ -66,6 +66,7 @@ namespace MuteController
         readonly System.Windows.Forms.Timer learnTimeout = new System.Windows.Forms.Timer { Interval = 20000 };
 
         readonly EventWaitHandle quit = new EventWaitHandle(false, EventResetMode.AutoReset, Program.QuitEvent);
+        readonly RegisteredWaitHandle quitWait;
 
         readonly SessionWatcher watcher = new SessionWatcher();
         MediaSession session;
@@ -107,7 +108,7 @@ namespace MuteController
             menu.Items.Add("Esci", null, (s, e) => ExitThread());
             tray.ContextMenuStrip = menu;
 
-            ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => ui.BeginInvoke((Action)ExitThread), null, -1, true);
+            quitWait = ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => QuitRequested(), null, -1, true);
 
             learnTimeout.Tick += (s, e) => { StopLearning(); osd.Say("Nessun pulsante ricevuto", Color.DimGray); };
             poll.Tick += (s, e) => Poll();
@@ -116,6 +117,16 @@ namespace MuteController
             Refresh();
             tray.Visible = true;
             Poll();
+        }
+
+        /// <summary>L'installer attende la chiusura: se il thread UI non risponde si esce lo stesso, a microfono attivo.</summary>
+        void QuitRequested()
+        {
+            ui.BeginInvoke((Action)ExitThread);
+            Thread.Sleep(5000); // thread in background: a chiusura normale il processo è già finito
+            Log.Write("Chiusura forzata");
+            Task.Run(() => Audio.RestoreMuted()).Wait(3000);
+            Environment.Exit(0);
         }
 
         async void Poll()
