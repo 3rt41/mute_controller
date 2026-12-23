@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -71,20 +72,30 @@ namespace MuteController
                 L.Choose(before);
                 return "OK, Windows " + System.Globalization.CultureInfo.CurrentUICulture.Name + ": " + used;
             });
-            Test("registro", () =>
-            {
-                Log.Write("prima");
-                using (var w = new LiveLog())
+            foreach (string[] words in new[] { new[] { "it", "Pulsante", "PULISCI", "RIAGGANCIA" }, new[] { "en", "Button", "CLEAR", "HANG UP" } })
+                Test("registro " + words[0], () =>
                 {
-                    w.Show();
-                    Task.Run(() => Log.Write("Pulsante hid:000B:0020:off (HID)")).Wait();
-                    var rows = w.Controls.OfType<ListView>().Single().Items;
-                    Require(WaitFor(() => rows.Count > 0 && rows[rows.Count - 1].SubItems[2].Text.Contains("RIAGGANCIA"), 3000), "riga non mostrata");
-                    Require(rows.Cast<ListViewItem>().Count(r => r.SubItems[2].Text == "prima") == 1, "storico");
-                }
-                Log.Write("dopo la chiusura");
-                return "OK";
-            });
+                    string before = L.Choice;
+                    L.Choose(words[0]);
+                    try
+                    {
+                        string old = "prima " + words[0];
+                        Log.Write(old);
+                        using (var w = new LiveLog())
+                        {
+                            w.Show();
+                            Task.Run(() => Log.Write(words[1] + " hid:000B:0020:off (HID)")).Wait();
+                            var rows = w.Controls.OfType<ListView>().Single().Items;
+                            Require(WaitFor(() => rows.Count > 0 && rows[rows.Count - 1].SubItems[2].Text == words[1] + " " + words[3] + " (HID)", 3000), "riga non mostrata");
+                            Require(rows[rows.Count - 1].ForeColor == Color.DeepSkyBlue, "colore");
+                            Require(rows.Cast<ListViewItem>().Count(r => r.SubItems[2].Text == old) == 1, "storico");
+                            Require(w.Controls.OfType<FlowLayoutPanel>().Single().Controls.OfType<Button>().Any(x => x.Text.ToUpperInvariant() == words[2]), "pulsanti");
+                        }
+                        Log.Write("dopo la chiusura");
+                    }
+                    finally { L.Choose(before); }
+                    return "OK";
+                });
             File.WriteAllLines(output, lines);
             return ok ? 0 : 1;
         }
