@@ -19,9 +19,13 @@ Cambia solo il microfono: l'audio di sistema e il volume non vengono toccati. A 
 
 ## Installazione
 
-1. Collega le CMF Buds Pro 2 al PC via Bluetooth.
-2. Avvia [`MuteController-Setup.exe`](https://github.com/3rt41/mute_controller/raw/main/download/MuteController-Setup.exe). Non servono permessi di amministratore. Non è firmato, quindi SmartScreen può chiedere conferma: scegli **Ulteriori informazioni**, poi **Esegui comunque**.
-3. Entra in una call e premi due volte la rotella.
+> [!IMPORTANT]
+> **Fondamentale: senza questo la doppia pressione non funziona.** Nell'app **Nothing X** sul telefono, apri i comandi della rotella del case e imposta la **doppia pressione, in chiamata** su **attiva/disattiva microfono**.
+
+1. In Nothing X, imposta la doppia pressione in chiamata come indicato qui sopra. Poi chiudi Nothing X.
+2. Collega le CMF Buds Pro 2 al PC via Bluetooth.
+3. Avvia [`MuteController-Setup.exe`](https://github.com/3rt41/mute_controller/raw/main/download/MuteController-Setup.exe). Non servono permessi di amministratore. Non è firmato, quindi SmartScreen può chiedere conferma: scegli **Ulteriori informazioni**, poi **Esegui comunque**.
+4. Entra in una call e premi due volte la rotella.
 
 L'icona vicino all'orologio è grigia fuori dalle call, verde con il microfono attivo e rossa con il microfono disattivato. Con un doppio clic si apre il registro in tempo reale.
 
@@ -36,7 +40,7 @@ L'app segue la lingua di Windows: italiano se Windows è in italiano, altrimenti
 
 ## Se qualcosa non va
 
-- **La pressione non fa nulla.** Nel registro, a call iniziata, deve comparire **Canale cuffie: PRONTO**. Se non compare, chiudi Nothing X sul telefono: potrebbe tenere occupato il collegamento.
+- **La pressione non fa nulla.** Per prima cosa controlla che in Nothing X la doppia pressione *in chiamata* sia su attiva/disattiva microfono. Poi guarda il registro: a call iniziata, deve comparire **Canale cuffie: PRONTO**. Se non compare, chiudi Nothing X sul telefono: potrebbe tenere occupato il collegamento.
 - **Hai rinominato le cuffie.** Correggi `headset=` in **Apri impostazioni**.
 - **Altro.** Apri il registro, scegli **Copia tutto** e incolla il testo in una [segnalazione](https://github.com/3rt41/mute_controller/issues). Prima controllalo: contiene i nomi dei dispositivi.
 

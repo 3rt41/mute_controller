@@ -19,9 +19,13 @@ Only the microphone changes: system sound and volume are left alone. When the ca
 
 ## Install
 
-1. Connect the CMF Buds Pro 2 to your PC over Bluetooth.
-2. Run [`MuteController-Setup.exe`](https://github.com/3rt41/mute_controller/raw/main/download/MuteController-Setup.exe). It needs no administrator rights. It is not signed, so SmartScreen may ask: choose **More info**, then **Run anyway**.
-3. Join a call and press the dial twice.
+> [!IMPORTANT]
+> **Required, or the double press will not work.** In the **Nothing X** app on your phone, open the controls of the charging case dial and set **double press, during a call** to **mute/unmute microphone**.
+
+1. In Nothing X, set the double press during a call as described above. Then close Nothing X.
+2. Connect the CMF Buds Pro 2 to your PC over Bluetooth.
+3. Run [`MuteController-Setup.exe`](https://github.com/3rt41/mute_controller/raw/main/download/MuteController-Setup.exe). It needs no administrator rights. It is not signed, so SmartScreen may ask: choose **More info**, then **Run anyway**.
+4. Join a call and press the dial twice.
 
 The icon next to the clock is grey outside calls, green when the microphone is on and red when it is off. Double-click it for the live log.
 
@@ -36,7 +40,7 @@ The app follows the Windows display language: Italian if Windows is in Italian, 
 
 ## Troubleshooting
 
-- **The press does nothing.** The live log should show **Headset channel: READY** once a call has started. If it does not, close Nothing X on your phone: it may be holding the connection.
+- **The press does nothing.** First check that in Nothing X the double press *during a call* is set to mute/unmute microphone. Then look at the live log: it should show **Headset channel: READY** once a call has started. If it does not, close Nothing X on your phone: it may be holding the connection.
 - **You renamed the earbuds.** Change `headset=` in **Open settings**.
 - **Something else.** Open the live log, choose **Copy all** and paste it into an [issue](https://github.com/3rt41/mute_controller/issues). Check it first: it contains device names.
 
