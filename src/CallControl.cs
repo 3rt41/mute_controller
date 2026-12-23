@@ -44,7 +44,19 @@ namespace MuteController
                     else h.Dispose();
                 }
                 found = devices.Count > 0;
-                if (!found) Log.WriteOnce("Nessun controllo chiamate Bluetooth utilizzabile");
+                if (!found) { if (!explained) Log.Write("Nessun controllo chiamate Bluetooth utilizzabile. In Windows: " + Registered()); explained = true; }
+            }
+        }
+
+        static bool explained;
+
+        /// <summary>Telefonia Bluetooth registrata in Windows: dice se manca il dispositivo o solo il suo uso.</summary>
+        static string Registered()
+        {
+            using (var root = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\BTHHFENUM"))
+            {
+                string[] names = root?.GetSubKeyNames() ?? new string[0];
+                return names.Length == 0 ? "nessun dispositivo di telefonia" : string.Join(", ", names);
             }
         }
 

@@ -12,16 +12,33 @@ using Microsoft.Win32;
 namespace MuteController
 {
     /// <summary>
-    /// Riceve la pressione della rotella dal canale di configurazione delle cuffie (RFCOMM, lo stesso di Nothing X).
-    /// In call le cuffie non inviano play/pausa al PC; la "modalità bassa latenza" invece la cambiano da sole e il
-    /// suo stato si può leggere. Durante la call la pressione viene assegnata a quella, e ogni cambio è una pressione.
-    /// A fine call tornano l'azione e lo stato originali.
+    /// Gestisce la pressione della rotella dal canale di configurazione delle cuffie (RFCOMM, lo stesso di Nothing X).
+    /// In call le cuffie non inviano play/pausa al PC. Durante la call la pressione viene assegnata all'azione
+    /// "microfono" delle cuffie, o alla "modalità bassa latenza", il cui stato si può leggere: ogni cambio è una
+    /// pressione. A fine call tornano le azioni e lo stato originali.
     /// Protocollo documentato da ear-web (radiance-project) e BudsLink (maniacx).
     /// </summary>
     sealed class DialLink : IDisposable
     {
-        const int GetGestures = 0xC018, SetGesture = 0xF003, GetLatency = 0xC041, SetLatency = 0xF040, GetNoise = 0xC01E, SetNoise = 0xF00F;
-        const byte Case = 4, Button = 1, SinglePress = 1, LowLatency = 17, NoiseControl = 10;
+        const int GetGestures = 0xC018, SetGesture = 0xF003, GetLatency = 0xC041, SetLatency = 0xF040;
+        const byte Case = 4, None = 1, LowLatency = 17, MuteMic = 25;
+
+        /// <summary>
+        /// Azioni durante la call, in ordine di preferenza. La rotella ha due tabelle: 1 = normale, 9 = in chiamata.
+        /// Gesti: 1 pressione, 2 doppia, 3 tripla, 7 lunga. In chiamata le cuffie sanno spegnere da sole il
+        /// microfono; altrove si usa la bassa latenza, che l'app rileva.
+        /// </summary>
+        static readonly KeyValuePair<string, byte[]>[] Wanted =
+        {
+            new KeyValuePair<string, byte[]>("9-1", new[] { MuteMic, LowLatency }),
+            new KeyValuePair<string, byte[]>("9-2", new[] { MuteMic, LowLatency }),
+            new KeyValuePair<string, byte[]>("9-3", new[] { LowLatency }),
+            new KeyValuePair<string, byte[]>("1-1", new[] { LowLatency }),
+            new KeyValuePair<string, byte[]>("1-2", new[] { LowLatency }),
+            new KeyValuePair<string, byte[]>("1-3", new[] { LowLatency }),
+            new KeyValuePair<string, byte[]>("1-7", new[] { LowLatency }),
+        };
+
         const int ReplyMs = 700, Attempts = 4, PollMs = 40, RetryMs = 5000;
         public const int Roads = 3;
 
@@ -43,7 +60,7 @@ namespace MuteController
         int awaited, failures;
         byte[] reply, header = Headers[0];
         byte sequence;
-        volatile bool stopped, active, lost, watching, answered, noise;
+        volatile bool stopped, active, lost, watching, answered;
         volatile int state = -1;
 
         public volatile bool Connected;
@@ -52,9 +69,6 @@ namespace MuteController
 
         /// <summary>Vero durante le call.</summary>
         public bool Active { get => active; set { if (active == value) return; active = value; wake.Set(); } }
-
-        /// <summary>Legge la pressione dal controllo del rumore invece che dalla bassa latenza.</summary>
-        public bool Noise { get => noise; set => noise = value; }
 
         public DialLink(Func<int, Stream> connect, Action onPress)
         {
@@ -120,7 +134,7 @@ namespace MuteController
         void Serve()
         {
             // Rimasta assegnata a noi (app terminata o cuffie scollegate a metà call): si ripristina subito.
-            if (Settings.DialAction != 0 && !active) Assign((byte)Settings.DialAction, true);
+            if (Settings.DialSaved != "" && !active) Restore();
             while (!stopped && !lost)
             {
                 if (active) Watch();
@@ -131,62 +145,71 @@ namespace MuteController
 
         void Watch()
         {
-            bool byNoise = noise;
-            int get = byNoise ? GetNoise : GetLatency;
-            byte target = byNoise ? NoiseControl : LowLatency;
-            int before;
-            try { before = Value(Request(get), byNoise); }
-            catch (IOException) when (!lost)
+            int before = Value(Request(GetLatency));
+            var table = Table();
+            Log.Write("Canale cuffie: comandi attuali " + string.Join(" ", table.Select(p => p.Key + "=" + p.Value)));
+            if (Settings.DialSaved == "")
             {
-                Log.Write("Canale cuffie: " + (byNoise ? "controllo rumore" : "bassa latenza") + " non leggibile, passo all'altra azione");
-                noise = Settings.DialNoise = !byNoise;
+                // Una voce che non esiste ancora si riporta a "nessuna azione".
+                Settings.DialSaved = string.Join(",", Wanted.Select(w => w.Key + "=" + (table.TryGetValue(w.Key, out byte a) ? a : None)));
                 Settings.Save();
-                quit.WaitOne(1000);
-                return;
             }
-            byte original = Action();
-            Log.Write($"Canale cuffie: azione della pressione {original}, {(byNoise ? "controllo rumore" : "bassa latenza")} {before}");
-            if (Settings.DialAction == 0) { Settings.DialAction = original == 0 ? (byte)2 : original; Settings.Save(); }
-            if (original != target) Assign(target, false);
-            byte now = Action();
-            Log.Write(now == target ? "Canale cuffie: PRONTO, premi la rotella" : "Canale cuffie: assegnazione rifiutata, azione " + now);
+            foreach (var want in Wanted)
+                foreach (byte action in want.Value)
+                {
+                    if (!active || stopped) break;
+                    if (table.TryGetValue(want.Key, out byte current) && current == action) break;
+                    Assign(want.Key, action);
+                    table = Table();
+                    if (table.TryGetValue(want.Key, out current) && current == action) break;
+                }
+            bool mute = table.TryGetValue("9-1", out byte single) && single == MuteMic;
+            Log.Write("Canale cuffie: comandi in call " + string.Join(" ", table.Select(p => p.Key + "=" + p.Value)));
+            Log.Write("Canale cuffie: PRONTO, premi la rotella" + (mute ? " (pressione singola = microfono)" : " (pressione singola in chiamata rifiutata dalle cuffie: prova anche la doppia)"));
             state = before;
             watching = true;
             try
             {
-                while (active && !stopped && !lost && noise == byNoise)
+                while (active && !stopped && !lost)
                 {
-                    Request(get); // il confronto è in Received: vale anche per gli avvisi spontanei
+                    Request(GetLatency); // il confronto è in Received: vale anche per gli avvisi spontanei
                     Thread.Sleep(PollMs);
                 }
             }
             finally { watching = false; }
             if (lost) return;
-            if (state != before && before >= 0)
-            {
-                if (byNoise) Request(SetNoise, 1, (byte)before, 0);
-                else Request(SetLatency, (byte)(before == 1 ? 1 : 2), 0); // 1 = accesa, 2 = spenta
-            }
-            Assign((byte)Settings.DialAction, true);
+            if (state != before && before >= 0) Request(SetLatency, (byte)(before == 1 ? 1 : 2), 0); // 1 = accesa, 2 = spenta
+            Restore();
         }
 
-        static int Value(byte[] payload, bool noise) => payload.Length > (noise ? 1 : 0) ? payload[noise ? 1 : 0] : -1;
+        static int Value(byte[] payload) => payload.Length > 0 ? payload[0] : -1;
 
-        byte Action()
+        /// <summary>Azioni della rotella: "tabella-gesto" -> azione.</summary>
+        SortedDictionary<string, byte> Table()
         {
             byte[] p = Request(GetGestures);
+            var table = new SortedDictionary<string, byte>();
             for (int i = 1; i + 3 < p.Length; i += 4)
-                if (p[i] == Case && p[i + 1] == Button && p[i + 2] == SinglePress) return p[i + 3];
-            return 0;
+                if (p[i] == Case) table[p[i + 1] + "-" + p[i + 2]] = p[i + 3];
+            return table;
         }
 
-        void Assign(byte action, bool restored)
+        void Assign(string slot, byte action)
         {
-            Request(SetGesture, 1, Case, Button, SinglePress, action);
-            if (!restored) return;
-            Settings.DialAction = 0;
+            string[] s = slot.Split('-');
+            Request(SetGesture, 1, Case, byte.Parse(s[0]), byte.Parse(s[1]), action);
+        }
+
+        void Restore()
+        {
+            foreach (string entry in Settings.DialSaved.Split(','))
+            {
+                string[] e = entry.Split('=');
+                if (e.Length == 2 && byte.TryParse(e[1], out byte action)) Assign(e[0], action);
+            }
+            Log.Write("Canale cuffie: comandi originali ripristinati");
+            Settings.DialSaved = "";
             Settings.Save();
-            Log.Write("Canale cuffie: azione della pressione ripristinata (" + action + ")");
         }
 
         void Send(int command, byte[] payload)
@@ -223,10 +246,9 @@ namespace MuteController
                 expected = command == awaited;
                 if (expected) { reply = payload; Monitor.Pulse(replyGate); }
             }
-            int source = command | 0x8000;
-            if (noise ? source == GetNoise || source == 0xE003 : source == GetLatency)
+            if ((command | 0x8000) == GetLatency)
             {
-                int value = Value(payload, noise);
+                int value = Value(payload);
                 if (!watching || value < 0 || value == state) return;
                 state = value;
                 onPress();

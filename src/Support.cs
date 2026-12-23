@@ -16,12 +16,10 @@ namespace MuteController
 
         public static string Headset = "Buds Pro 2";
         public static bool Sounds = true, Gesture = true, CallSignal = true;
-        /// <summary>Azione originale della pressione, da rimettere nelle cuffie (0 = niente da ripristinare).</summary>
-        public static int DialAction;
+        /// <summary>Azioni originali della rotella, da rimettere nelle cuffie (vuoto = niente da ripristinare).</summary>
+        public static string DialSaved = "";
         /// <summary>Strada che ha funzionato per il canale cuffie.</summary>
         public static int DialRoad;
-        /// <summary>Leggere la pressione dal controllo del rumore. Cambia da solo se le pressioni non arrivano.</summary>
-        public static bool DialNoise, DialSeen;
         public static HashSet<string> Buttons = new HashSet<string>(DefaultButtons);
 
         public static void ResetButtons() { Buttons = new HashSet<string>(DefaultButtons); Save(); }
@@ -40,10 +38,9 @@ namespace MuteController
                     case "headset": Headset = value; break;
                     case "sounds": Sounds = value != "0"; break;
                     case "gesture": Gesture = value != "0"; break;
-                    case "dialaction": int.TryParse(value, out DialAction); break;
-                    case "dialnoise": DialNoise = value == "1"; break;
+                    case "dialsaved": DialSaved = value; break;
+                    case "dialaction": if (value != "0" && DialSaved == "") DialSaved = "1-1=" + value; break; // fino alla 1.12
                     case "dialroad": if (int.TryParse(value, out int road) && road >= 0 && road < DialLink.Roads) DialRoad = road; break;
-                    case "dialseen": DialSeen = value == "1"; break;
                     case "phonemode": CallSignal = value != "0"; break;
                     case "buttons":
                         Buttons = new HashSet<string>(value.Split(',').Select(b => b.Trim()).Where(b => b.Length > 0));
@@ -69,10 +66,8 @@ namespace MuteController
             "# Pulsanti che attivano e disattivano il microfono durante le call",
             "buttons=" + string.Join(",", Buttons),
             "# Usati dall'app per la pressione letta dalle cuffie: non modificare",
-            "dialaction=" + DialAction,
-            "dialnoise=" + (DialNoise ? "1" : "0"),
+            "dialsaved=" + DialSaved,
             "dialroad=" + DialRoad,
-            "dialseen=" + (DialSeen ? "1" : "0"),
         };
     }
 

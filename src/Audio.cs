@@ -12,6 +12,8 @@ namespace MuteController
         public bool HeadsetConnected;
         /// <summary>Tutti i microfoni in uso sono disattivati, da noi o dalle cuffie stesse (HFP AT+VGM=0).</summary>
         public bool MicOff;
+        /// <summary>Livello più alto tra i microfoni in uso, da 0 a 1.</summary>
+        public float MicPeak;
     }
 
     /// <summary>Accesso a Core Audio. Va usato da thread MTA (thread pool).</summary>
@@ -38,6 +40,7 @@ namespace MuteController
                 {
                     if (!HasActiveSession(d)) return;
                     state.MicInUse = true;
+                    state.MicPeak = Math.Max(state.MicPeak, Peak(d));
                     anyOn |= WithVolume(d, v =>
                     {
                         Check(v.GetMute(out bool m));
@@ -176,6 +179,13 @@ namespace MuteController
             finally { Release(sessions); Release(o); }
         }
 
+        static float Peak(IMMDevice device)
+        {
+            Guid iid = typeof(IAudioMeterInformation).GUID;
+            Check(device.Activate(ref iid, ClsCtxAll, IntPtr.Zero, out object o));
+            try { Check(((IAudioMeterInformation)o).GetPeakValue(out float peak)); return peak; } finally { Release(o); }
+        }
+
         static T WithVolume<T>(IMMDevice device, Func<IAudioEndpointVolume, T> f)
         {
             Guid iid = typeof(IAudioEndpointVolume).GUID;
@@ -273,6 +283,11 @@ namespace MuteController
         interface IAudioSessionControl
         {
             [PreserveSig] int GetState(out int state);
+        }
+        [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IAudioMeterInformation
+        {
+            [PreserveSig] int GetPeakValue(out float peak);
         }
         [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IAudioEndpointVolume

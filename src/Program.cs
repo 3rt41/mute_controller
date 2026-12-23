@@ -92,6 +92,8 @@ namespace MuteController
         long lastReclaim, sessionRetryAt, callRetryAt;
         string lastOwner;
         AudioState audio = new AudioState();
+        int silentPolls;
+        bool silent;
         bool polling, inCall, muted, learning, pressed, reopened, enabled = true;
         readonly Stopwatch clock = Stopwatch.StartNew();
         long lastPress = -DebounceMs, lastMicUse;
@@ -146,6 +148,7 @@ namespace MuteController
                 if (next.HeadsetConnected != audio.HeadsetConnected)
                     Log.Write(next.HeadsetConnected ? "Cuffie connesse" : "Cuffie non connesse");
                 audio = next;
+                TraceSilence(next);
                 if (next.MicInUse)
                 {
                     lastMicUse = clock.ElapsedMilliseconds;
@@ -252,12 +255,6 @@ namespace MuteController
             offHookEchoUntil = Math.Max(echoUntil, clock.ElapsedMilliseconds + OffHookEchoMs);
         }
 
-        void OnDial()
-        {
-            if (!Settings.DialSeen) { Settings.DialSeen = true; Task.Run(() => Settings.Save()); }
-            OnButton("rotella", "canale cuffie");
-        }
-
         async void RenewCall()
         {
             var current = call;
@@ -281,17 +278,6 @@ namespace MuteController
             if (now - lastPress < DebounceMs) return;
             lastPress = now;
             Toggle();
-            if (dial != null && dial.Watching)
-            {
-                // Pressioni mai arrivate: si prova l'altra combinazione, una volta per call.
-                if (pressed || reopened || Settings.DialSeen) return;
-                reopened = true;
-                Settings.DialNoise = !Settings.DialNoise;
-                Task.Run(() => Settings.Save());
-                Log.Write("Nessuna pressione finora: passo a leggere " + (Settings.DialNoise ? "il controllo del rumore" : "la bassa latenza"));
-                Refresh();
-                return;
-            }
             // Chi usa lo scatto probabilmente ha premuto a vuoto: si ristabilisce il collegamento telefonico.
             // Una volta per call, per non disturbare l'audio di chi usa solo lo scatto.
             if (pressed || reopened || call == null) return;
@@ -335,6 +321,16 @@ namespace MuteController
         {
             osd.Say(muted ? "Microfono DISATTIVATO" : "Microfono ATTIVATO", muted ? Color.Firebrick : Color.SeaGreen);
             if (Settings.Sounds) new SoundPlayer(new MemoryStream(Wav.Tone(muted ? 330 : 660, 130))).Play();
+        }
+
+        /// <summary>Il mute fatto dentro le cuffie non cambia nulla in Windows: si riconosce dal silenzio assoluto.</summary>
+        void TraceSilence(AudioState now)
+        {
+            if (!now.MicInUse || now.MicOff) { silentPolls = 0; silent = false; return; }
+            silentPolls = now.MicPeak == 0 ? silentPolls + 1 : 0;
+            if (silent == silentPolls >= 2) return;
+            silent = !silent;
+            Log.Write(silent ? "Dal microfono arriva silenzio assoluto: spento dalle cuffie?" : "Dal microfono arriva audio");
         }
 
         async void EndMute()
@@ -385,17 +381,16 @@ namespace MuteController
             else if (!wantVolume && volume != null) { volume.Dispose(); volume = null; }
 
             if (enabled && audio.HeadsetConnected && dial == null)
-                dial = new DialLink(DialLink.ConnectBluetooth, () => ui.BeginInvoke((Action)OnDial));
+                dial = new DialLink(DialLink.ConnectBluetooth, () => ui.BeginInvoke((Action)(() => OnButton("rotella", "canale cuffie"))));
             else if (!(enabled && audio.HeadsetConnected) && dial != null)
             {
                 var old = dial;
                 dial = null;
                 Task.Run(() => old.Dispose());
             }
-            if (dial != null) { dial.Noise = Settings.DialNoise; dial.Active = Armed; }
+            if (dial != null) dial.Active = Armed;
 
-            // Letta la pressione dal canale cuffie, dichiarare la call potrebbe toglierle l'azione assegnata.
-            bool wantCall = Armed && Settings.CallSignal && (dial == null || !dial.Connected);
+            bool wantCall = Armed && Settings.CallSignal;
             if (wantCall && call == null)
             {
                 callRetryAt = clock.ElapsedMilliseconds + CallRetryMs;
