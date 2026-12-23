@@ -18,8 +18,8 @@ namespace MuteController
         public static bool Sounds = true, Gesture = true, CallSignal = true;
         /// <summary>Azioni originali della rotella, da rimettere nelle cuffie (vuoto = niente da ripristinare).</summary>
         public static string DialSaved = "";
-        /// <summary>Azione con cui la pressione arriva al PC (0 = da cercare), avviso con cui arriva e ricerche fatte senza esito.</summary>
-        public static int DialPress, DialPush, DialSearches;
+        /// <summary>Durata del silenzio piatto che indica il microfono spento dalle cuffie: si regola da sola.</summary>
+        public static int FlatMs = MuteDetector.StartMs;
         /// <summary>Strada che ha funzionato per il canale cuffie.</summary>
         public static int DialRoad;
         public static HashSet<string> Buttons = new HashSet<string>(DefaultButtons);
@@ -40,9 +40,7 @@ namespace MuteController
                     case "headset": Headset = value; break;
                     case "sounds": Sounds = value != "0"; break;
                     case "gesture": Gesture = value != "0"; break;
-                    case "dialaction2": int.TryParse(value, out DialPress); break;
-                    case "dialpush": int.TryParse(value, out DialPush); break;
-                    case "dialtrials": int.TryParse(value, out DialSearches); break;
+                    case "flatms": if (int.TryParse(value, out int flat)) FlatMs = Math.Max(MuteDetector.MinMs, Math.Min(MuteDetector.MaxMs, flat)); break;
                     case "dialsaved": DialSaved = value; break;
                     case "dialaction": if (value != "0" && DialSaved == "") DialSaved = "1-1=" + value; break; // fino alla 1.12
                     case "dialroad": if (int.TryParse(value, out int road) && road >= 0 && road < DialLink.Roads) DialRoad = road; break;
@@ -73,9 +71,7 @@ namespace MuteController
             "# Usati dall'app per la pressione letta dalle cuffie: non modificare",
             "dialsaved=" + DialSaved,
             "dialroad=" + DialRoad,
-            "dialaction2=" + DialPress,
-            "dialpush=" + DialPush,
-            "dialtrials=" + DialSearches,
+            "flatms=" + FlatMs,
         };
     }
 

@@ -58,9 +58,8 @@ namespace MuteController
                 Require(Count((1000, 0.56f), (4000, 0.5f)) == 0, "ritorno lento");
                 return "OK";
             });
-            Test("canale cuffie", () => DialTest(0x60, 0, 31));
-            Test("canale cuffie, altro formato", () => DialTest(0x20, 1, 11));
-            Test("canale cuffie, solo mute interno", () => DialTest(0x60, 0, 25));
+            Test("canale cuffie", () => DialTest(0x60, 0));
+            Test("canale cuffie, altro formato", () => DialTest(0x20, 1));
             Test("livello microfono", DetectorTest);
             Test("registro", () =>
             {
@@ -221,35 +220,38 @@ namespace MuteController
         static string DetectorTest()
         {
             Require(CallMute.InputSize == 40, "struttura INPUT");
-            var d = new MuteDetector();
+            var d = new MuteDetector(MuteDetector.StartMs);
             var random = new Random(1);
             long now = 0;
-            int Run(int ms, Func<float> level) { int n = 0; for (int i = 0; i < ms; i += 30, now += 30) if (d.Feed(level(), now)) n++; return n; }
-            Func<float> voice = () => 0.05f + (float)random.NextDouble() * 0.3f, room = () => 0.0006f + (float)random.NextDouble() * 0.004f, flat = () => (float)random.NextDouble() * 0.0001f;
+            int Run(int ms, Func<float> level) { int n = 0; for (int i = 0; i < ms; i += 15, now += 15) if (d.Feed(level(), now)) n++; return n; }
+            Func<float> voice = () => 0.05f + (float)random.NextDouble() * 0.3f, room = () => 0.00018f + (float)random.NextDouble() * 0.0005f, flat = () => 1f / 32768; // livelli misurati sulle cuffie vere
             Require(Run(3000, flat) == 0, "silenzio prima di aver sentito il microfono");
             Require(Run(3000, voice) == 0 && Run(20000, room) == 0, "stanza silenziosa scambiata per mute");
-            Require(Run(600, flat) == 0 && Run(500, voice) == 0, "pausa breve scambiata per mute");
+            Require(Run(120, flat) == 0 && Run(500, voice) == 0, "pausa breve scambiata per mute");
             for (int i = 0; i < 3; i++)
             {
-                Require(Run(5000, flat) == 1 && d.Muted, "mute non rilevato");
-                Require(Run(15000, room) == 1 && !d.Muted, "riattivazione non rilevata");
+                Require(Run(300, flat) == 1 && d.Muted, "mute non rilevato in tempo");
+                Require(Run(2500, flat) == 0 && Run(15, () => 1f) == 0 && Run(2500, flat) == 0, "mute instabile");
+                Require(Run(90, room) == 1 && !d.Muted, "riattivazione non rilevata in tempo");
+                Run(2000, voice);
             }
-            for (int i = 0; i < 6; i++) { Run(1000, flat); Run(300, voice); }
-            Require(d.Unreliable, "cambi continui non riconosciuti");
-            return "OK";
+            Require(d.ConfirmMs < MuteDetector.StartMs, "conferma non accorciata");
+            // Pause piatte di 600 ms nel parlato: dopo i primi errori non devono più contare, ma il mute vero sì.
+            for (int i = 0; i < 8; i++) { Run(600, flat); Run(600, voice); }
+            int wrong = 0;
+            for (int i = 0; i < 10; i++) wrong += Run(600, flat) + Run(600, voice);
+            Require(wrong == 0, "pause scambiate per mute: " + wrong);
+            Require(Run(2000, flat) == 1 && d.Muted, "mute non più rilevato");
+            return "OK, conferma " + d.ConfirmMs + " ms";
         }
 
         /// <summary>Cuffie finte su una connessione locale: rispondono come le Buds Pro 2 e "vengono premute".</summary>
-        static string DialTest(byte control, int goodRoad, byte works)
+        static string DialTest(byte control, int goodRoad)
         {
-            Settings.DialPress = Settings.DialPush = Settings.DialSearches = 0;
-            DialLink.TrialMs = 1500;
             Settings.DialRoad = 0;
             Require(DialLink.Crc(System.Text.Encoding.ASCII.GetBytes("123456789")) == 0x4B37, "CRC");
             Require(DialLink.DeviceInfoSize == 560 && DialLink.SearchSize == 40, "strutture Bluetooth: " + DialLink.DeviceInfoSize + " " + DialLink.SearchSize);
             byte slot = 3;
-            System.Net.Sockets.NetworkStream buds = null;
-            int prompts = 0, pressed = 0;
             var table = new System.Collections.Concurrent.ConcurrentDictionary<string, byte> { ["1-1"] = 2, ["1-2"] = 9, ["1-3"] = 8, ["1-7"] = 10, ["1-10"] = 23, ["9-2"] = 3, ["9-3"] = 1 };
             string Dump() => string.Join(" ", table.Where(t => t.Value != 1).OrderBy(t => t.Key).Select(t => t.Key + "=" + t.Value));
             string original = Dump();
@@ -259,7 +261,6 @@ namespace MuteController
             {
                 using (var s = server.AcceptTcpClient().GetStream())
                 {
-                    buds = s;
                     var buffer = new List<byte>();
                     var chunk = new byte[256];
                     byte op = 0;
@@ -283,39 +284,20 @@ namespace MuteController
                     }
                 }
             });
-            long slowest = 0;
-            using (var link = new DialLink(road => road != goodRoad ? throw new IOException("strada chiusa") : new System.Net.Sockets.TcpClient("127.0.0.1", ((System.Net.IPEndPoint)server.LocalEndpoint).Port).GetStream(), () => Interlocked.Increment(ref pressed), text => Interlocked.Increment(ref prompts)))
+            using (var link = new DialLink(road => road != goodRoad ? throw new IOException("strada chiusa") : new System.Net.Sockets.TcpClient("127.0.0.1", ((System.Net.IPEndPoint)server.LocalEndpoint).Port).GetStream()))
             {
                 Require(WaitFor(() => link.Connected, 9000), "collegamento");
                 Require(Dump() == original, "azione cambiata fuori dalla call");
                 link.Active = true;
-                if (works == 25)
-                    Require(WaitFor(() => slot == 25, 15000) && WaitFor(() => link.InternalMute, 2000) && WaitFor(() => prompts == 3, 1000) && Settings.DialPress == 0 && Settings.DialSearches == 1, "ripiego sul mute interno");
-                else Require(WaitFor(() => link.Watching && slot == works, 15000), "azione non provata");
-                for (int i = 1; i <= 7 && works != 25; i++)
-                {
-                    var t = Stopwatch.StartNew();
-                    byte[] battery = DialLink.Encode(0xE001, new byte[] { 1, 2, 90 }, 0, control), press = DialLink.Encode(0xE020, new byte[] { 1 }, 0, control);
-                    buds.Write(battery, 0, battery.Length); // non è una pressione
-                    buds.Write(press, 0, press.Length);
-                    Require(WaitFor(() => pressed == i, 2000), "pressione " + i + " non rilevata");
-                    slowest = Math.Max(slowest, t.ElapsedMilliseconds);
-                    WaitFor(() => false, 200);
-                    Require(pressed == i, "pressione " + i + " contata più volte");
-                    Require(WaitFor(() => Settings.DialPress == works, 1000), "azione non ricordata");
-                }
+                Require(WaitFor(() => link.InternalMute && slot == 25, 5000), "doppia pressione non assegnata");
                 link.Active = false;
-                Require(WaitFor(() => Dump() == original && !link.Watching, 3000), "azione non ripristinata a fine call");
+                Require(WaitFor(() => Dump() == original && !link.InternalMute, 3000), "azione non ripristinata a fine call");
                 link.Active = true;
-                Require(WaitFor(() => link.Watching && slot == (works == 25 ? (byte)31 : works), 5000), "seconda call");
-                int expected = works == 25 ? 4 : works == 31 ? 1 : 2; // trovata l'azione, non si chiede più
-                Require(WaitFor(() => prompts == expected, 1000), "richieste a schermo: " + prompts);
+                Require(WaitFor(() => link.InternalMute && slot == 25, 5000), "seconda call");
             }
             Require(Dump() == original, "azione non ripristinata alla chiusura");
             server.Stop();
-            Settings.DialPress = Settings.DialPush = Settings.DialSearches = 0;
-            Settings.Save();
-            return works == 25 ? "OK" : "OK, 7 pressioni su 7, la più lenta " + slowest + " ms";
+            return "OK";
         }
 
         static T Wait<T>(Windows.Foundation.IAsyncOperation<T> op)

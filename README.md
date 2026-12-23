@@ -5,7 +5,7 @@ App per Windows 10/11 che, con le CMF Buds Pro 2 connesse via Bluetooth, usa la 
 - **uno scatto e subito uno indietro** (entro un secondo e mezzo): il volume torna dov'era. Se è già al massimo, parti girando verso il basso;
 - **due pressioni rapide** della rotella, anche con il microfono delle cuffie in uso.
 
-In call le Buds Pro 2 eseguono solo la **doppia** pressione, e l'azione *microfono* lo spegne dentro le cuffie senza avvisare il PC. L'app si collega al loro canale di configurazione (quello di Nothing X), assegna quell'azione durante la call, riconosce lo spegnimento dal livello del microfono e lo comunica all'app di call con **Win+Alt+K** (Windows 11). La prima volta prova anche azioni che avvisano direttamente il PC: basta premere 2 volte quando lo chiede. A fine call rimette i comandi che c'erano prima.
+In call le Buds Pro 2 eseguono solo la **doppia** pressione, e l'azione *microfono* lo spegne dentro le cuffie senza avvisare il PC. L'app si collega al loro canale di configurazione (quello di Nothing X), assegna quell'azione durante la call, riconosce lo spegnimento dal livello del microfono e lo comunica all'app di call con **Win+Alt+K** (Windows 11). Il tempo di riconoscimento parte da 0,2 secondi e si regola da solo. A fine call rimette i comandi che c'erano prima.
 
 - Agisce solo sul microfono: l'audio di sistema e il volume non vengono toccati.
 - Funziona con qualsiasi app di call (Teams, Zoom, Meet…), perché agisce sul microfono a livello di Windows. Per questo l'icona del microfono *dentro* l'app di call può restare "attiva".

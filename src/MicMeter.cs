@@ -7,55 +7,55 @@ using System.Threading;
 namespace MuteController
 {
     /// <summary>
-    /// Riconosce il microfono spento dentro le cuffie: il segnale di un microfono acceso, anche in silenzio, ha
-    /// sempre un fondo di rumore; da spento diventa piatto. Lo stato cambia solo dopo un tratto continuo.
+    /// Riconosce il microfono spento dentro le cuffie. Misurato sulle Buds Pro 2: da spento il livello è fisso a
+    /// 0,00003 (un solo passo dei campioni a 16 bit), da acceso il fondo di rumore resta sopra 0,00018. Il tempo di conferma parte corto e si regola da
+    /// solo: se un "piatto" finisce troppo presto per essere una doppia pressione, era una pausa e si allunga.
     /// </summary>
     sealed class MuteDetector
     {
-        const float Flat = 0.0004f, Alive = 0.0015f;
-        const int FlatMs = 800, FlipLimit = 6, FlipMs = 30000;
-        readonly Queue<long> flips = new Queue<long>();
-        long flatSince = -1;
-        int above;
+        public const int StartMs = 200, MinMs = 150, MaxMs = 1500;
+        const float Flat = 0.00006f;
+        const int NoiseMs = 50, TooShortMs = 900, RealMs = 3000;
+        long flatSince = -1, noiseSince = -1, mutedAt;
         bool heard;
 
+        public MuteDetector(int confirmMs) { ConfirmMs = confirmMs; }
         public bool Muted { get; private set; }
-        /// <summary>Troppi cambi ravvicinati: le cuffie danno silenzio piatto anche da accese, il metodo non vale.</summary>
-        public bool Unreliable { get; private set; }
+        public int ConfirmMs { get; private set; }
 
         /// <returns>Vero se lo stato è cambiato.</returns>
         public bool Feed(float peak, long now)
         {
-            if (Unreliable) return false;
-            above = peak >= Flat ? above + 1 : 0;
-            if (peak >= Alive || (Muted && above >= 3)) // anche il solo fondo di rumore, se continua: senza attendere la voce
+            if (peak < Flat)
             {
-                heard = true;
-                flatSince = -1;
-                return Muted && Flip(now);
+                noiseSince = -1;
+                if (flatSince < 0) flatSince = now;
+                if (!heard || Muted || now - flatSince < ConfirmMs) return false;
+                Muted = true;
+                mutedAt = now;
+                return true;
             }
-            if (peak >= Flat) { flatSince = -1; return false; }
-            if (flatSince < 0) flatSince = now;
-            return heard && !Muted && now - flatSince >= FlatMs && Flip(now);
+            flatSince = -1;
+            if (noiseSince < 0) noiseSince = now;
+            // Basta il fondo di rumore, se continua: non serve la voce, e un disturbo isolato non conta.
+            if (now - noiseSince < NoiseMs) return false;
+            heard = true;
+            if (!Muted) return false;
+            Muted = false;
+            long lasted = now - mutedAt;
+            if (lasted < TooShortMs) ConfirmMs = Math.Min(MaxMs, ConfirmMs * 3 / 2);
+            else if (lasted > RealMs) ConfirmMs = Math.Max(MinMs, ConfirmMs * 9 / 10);
+            return true;
         }
 
         /// <summary>Quando il microfono è spento in Windows il livello non dice nulla.</summary>
-        public void Skip() => flatSince = -1;
-
-        bool Flip(long now)
-        {
-            Muted = !Muted;
-            flips.Enqueue(now);
-            while (now - flips.Peek() > FlipMs) flips.Dequeue();
-            if (flips.Count > FlipLimit) Unreliable = true;
-            return true;
-        }
+        public void Skip() => flatSince = noiseSince = -1;
     }
 
     /// <summary>Segue il livello del microfono delle cuffie mentre l'app di call lo usa.</summary>
     sealed class MicMeter : IDisposable
     {
-        const int PollMs = 30, ReportMs = 2000, ReportFor = 90000, ReopenMs = 5000;
+        const int PollMs = 10, ReopenMs = 30000;
         readonly ManualResetEvent stop = new ManualResetEvent(false);
         readonly string headset;
         readonly Func<bool> mutedInWindows;
@@ -73,10 +73,8 @@ namespace MuteController
 
         void Run()
         {
-            var detector = new MuteDetector();
+            var detector = new MuteDetector(Settings.FlatMs);
             var clock = Stopwatch.StartNew();
-            long reported = 0;
-            float low = 1, high = 0;
             while (!stop.WaitOne(0))
             {
                 try
@@ -89,21 +87,12 @@ namespace MuteController
                             float peak = meter.Read();
                             long now = clock.ElapsedMilliseconds;
                             bool off = mutedInWindows();
-                            low = Math.Min(low, peak);
-                            high = Math.Max(high, peak);
-                            if (now - reported >= ReportMs)
-                            {
-                                if (now < ReportFor) Log.Write($"Livello microfono: {low:0.00000} - {high:0.00000}{(off ? " (spento in Windows)" : "")}");
-                                reported = now;
-                                low = 1;
-                                high = 0;
-                            }
                             if (off) detector.Skip();
                             else if (detector.Feed(peak, now))
                             {
-                                Log.Write("Dal livello del microfono: " + (detector.Muted ? "SPENTO" : "ACCESO") + " dalle cuffie");
                                 onChange(detector.Muted);
-                                if (detector.Unreliable) Log.Write("Livello del microfono non affidabile: non lo uso più in questa call");
+                                Log.Write($"Doppia pressione: microfono {(detector.Muted ? "SPENTO" : "ACCESO")} dalle cuffie (livello {peak:0.000000}, conferma {detector.ConfirmMs} ms)");
+                                if (Settings.FlatMs != detector.ConfirmMs) { Settings.FlatMs = detector.ConfirmMs; Settings.Save(); }
                             }
                             if (stop.WaitOne(PollMs)) return;
                         }
