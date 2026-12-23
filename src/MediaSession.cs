@@ -10,7 +10,7 @@ namespace MuteController
     /// Sessione multimediale silenziosa. Windows consegna play/pausa delle cuffie Bluetooth
     /// alla sessione in riproduzione, spesso senza generare alcun tasto: durante la call
     /// quella sessione siamo noi, quindi riceviamo la pressione al posto del player musicale.
-    /// Schema (sessione sempre aperta, stato speculare) ispirato a
+    /// Schema (stato play/pausa speculare) ispirato a
     /// Dial Control, https://github.com/Yuvraj675/dial-control (MIT).
     /// </summary>
     sealed class MediaSession : IDisposable

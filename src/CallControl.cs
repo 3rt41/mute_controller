@@ -18,7 +18,8 @@ namespace MuteController
         readonly List<SafeFileHandle> devices = new List<SafeFileHandle>();
         bool disposed;
 
-        public bool Found { get { lock (gate) return devices.Count > 0; } }
+        volatile bool found;
+        public bool Found => found;
 
         /// <summary>Descrizione dei dispositivi di controllo chiamate presenti, per registro e diagnosi.</summary>
         public static List<string> Describe()
@@ -32,6 +33,8 @@ namespace MuteController
             lock (gate)
             {
                 if (disposed) return;
+                foreach (var old in devices) old.Dispose(); // riaperti: dopo una riconnessione non valgono più
+                devices.Clear();
                 foreach (string path in Paths())
                 {
                     if (IsUsb(path)) continue; // cuffie USB: non sono le nostre
@@ -40,7 +43,8 @@ namespace MuteController
                     if (Declare(h)) { devices.Add(h); Log.Write("Call segnalata alle cuffie: " + path); }
                     else h.Dispose();
                 }
-                if (devices.Count == 0) Log.Write("Nessun controllo chiamate Bluetooth utilizzabile");
+                found = devices.Count > 0;
+                if (!found) Log.WriteOnce("Nessun controllo chiamate Bluetooth utilizzabile");
             }
         }
 
@@ -50,7 +54,8 @@ namespace MuteController
             lock (gate)
                 foreach (var h in devices)
                 {
-                    Log.Write("Call ridichiarata alle cuffie" + (Declare(h) ? "" : " (rifiutata)"));
+                    bool closed = Signal(h, false), opened = Signal(h, true);
+                    Log.Write("Call ridichiarata alle cuffie" + (closed && opened ? "" : " (rifiutata)"));
                 }
         }
 

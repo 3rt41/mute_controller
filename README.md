@@ -7,8 +7,7 @@ App per Windows 10/11 che, con le CMF Buds Pro 2 connesse via Bluetooth, usa la 
 
 - Agisce solo sul microfono: l'audio di sistema e il volume non vengono toccati.
 - Funziona con qualsiasi app di call (Teams, Zoom, Meet…), perché agisce sul microfono a livello di Windows. Per questo l'icona del microfono *dentro* l'app di call può restare "attiva".
-- Fuori dalle call la rotella fa quello che faceva prima: play/pausa viene passato al player.
-- Con le cuffie connesse l'app tiene aperto un audio silenzioso, che serve a ricevere la pressione (si ferma dopo 5 minuti di PC inutilizzato). Se le cuffie sono collegate anche al telefono, può ritardarne l'audio.
+- Fuori dalle call la rotella fa quello che faceva prima.
 
 ## Uso
 
@@ -22,11 +21,9 @@ A fine call (dopo 10 secondi senza app che usano il microfono) il microfono torn
 ## Se la pressione non fa nulla
 
 - Usa lo scatto avanti e indietro: non dipende dalla pressione.
-- Se in una call usi lo scatto e non arriva nessuna pressione, dalla call successiva l'app prova da sola l'altra modalità, finché non trova quella giusta.
 - **Pressione in modalità telefono**, nel menu, dichiara la call alle cuffie e usa il loro comando telefonico come toggle. Un'app di call che gestisce lo stesso comando potrebbe invece chiudere la call: provala prima in una call di prova e, se succede, disattivala.
 - Se le cuffie sono collegate anche al telefono, la pressione può andare al telefono: disattiva lì il Bluetooth e riprova.
 - **Registro in tempo reale** (doppio clic sull'icona): mostra ogni comando della rotella nel momento in cui arriva e cosa ne fa l'app. **Copia tutto** prepara il testo da incollare in una segnalazione.
-- Tasto destro sull'icona → **Trova la pressione…**: chiede di premere a tempo, prova le quattro modalità di ascolto e salva quella in cui la rotella viene ricevuta. Se nessuna funziona, le cuffie non inviano la pressione con il microfono attivo: usa lo scatto avanti e indietro.
 - Se in call le cuffie non inviano la pressione, si può provare a tenerle in modalità musica: `control printers` → proprietà delle cuffie → *Servizi* → togli **Telefonia mani libere**, ricollega le cuffie e in call usa il microfono del PC (quello delle cuffie non sarà disponibile). Soluzione non ancora verificata.
 - Se arriva un pulsante diverso da play/pausa: **Impara pulsante…**.
 - Se hai rinominato le cuffie, correggi `headset=` in **Apri impostazioni**.

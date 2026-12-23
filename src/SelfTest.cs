@@ -72,15 +72,6 @@ namespace MuteController
                 Log.Write("dopo la chiusura");
                 return "OK";
             });
-            Test("ricerca", () =>
-            {
-                var modes = Calibration.NewModes();
-                Require(Calibration.Best(modes) == null, "nessuna");
-                modes[1].Hits = 2; modes[2].Hits = 3; modes[3].Hits = 3;
-                Require(Calibration.Best(modes) == modes[2], "migliore");
-                using (var c = new Calibration()) { c.Show(); Application.DoEvents(); }
-                return "OK";
-            });
             File.WriteAllLines(output, lines);
             return ok ? 0 : 1;
         }
@@ -210,8 +201,6 @@ namespace MuteController
                     Wait(manager.GetCurrentSession().TryPauseAsync());
                     Require(WaitFor(() => { lock (got) return got.Contains("pause"); }, 3000), "pressione non arrivata a noi");
                     Require(Rivals() == "", "pressione arrivata alla rivale");
-                    string to = Task.Run(() => watcher.Forward("pause")).Result;
-                    Require(WaitFor(() => Rivals().Contains("pause"), 3000), "inoltro non arrivato: " + to);
                 }
                 finally
                 {
