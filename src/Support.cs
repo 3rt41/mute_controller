@@ -18,8 +18,10 @@ namespace MuteController
         public static bool Sounds = true, Gesture = true, CallSignal = true;
         /// <summary>Azione originale della pressione, da rimettere nelle cuffie (0 = niente da ripristinare).</summary>
         public static int DialAction;
-        /// <summary>Con il canale cuffie attivo, dichiarare anche la call. Cambia da solo se le pressioni non arrivano.</summary>
-        public static bool DialInCall, DialSeen;
+        /// <summary>Strada che ha funzionato per il canale cuffie.</summary>
+        public static int DialRoad;
+        /// <summary>Leggere la pressione dal controllo del rumore. Cambia da solo se le pressioni non arrivano.</summary>
+        public static bool DialNoise, DialSeen;
         public static HashSet<string> Buttons = new HashSet<string>(DefaultButtons);
 
         public static void ResetButtons() { Buttons = new HashSet<string>(DefaultButtons); Save(); }
@@ -39,7 +41,8 @@ namespace MuteController
                     case "sounds": Sounds = value != "0"; break;
                     case "gesture": Gesture = value != "0"; break;
                     case "dialaction": int.TryParse(value, out DialAction); break;
-                    case "dialincall": DialInCall = value == "1"; break;
+                    case "dialnoise": DialNoise = value == "1"; break;
+                    case "dialroad": if (int.TryParse(value, out int road) && road >= 0 && road < DialLink.Roads) DialRoad = road; break;
                     case "dialseen": DialSeen = value == "1"; break;
                     case "phonemode": CallSignal = value != "0"; break;
                     case "buttons":
@@ -67,7 +70,8 @@ namespace MuteController
             "buttons=" + string.Join(",", Buttons),
             "# Usati dall'app per la pressione letta dalle cuffie: non modificare",
             "dialaction=" + DialAction,
-            "dialincall=" + (DialInCall ? "1" : "0"),
+            "dialnoise=" + (DialNoise ? "1" : "0"),
+            "dialroad=" + DialRoad,
             "dialseen=" + (DialSeen ? "1" : "0"),
         };
     }

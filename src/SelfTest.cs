@@ -58,7 +58,9 @@ namespace MuteController
                 Require(Count((1000, 0.56f), (4000, 0.5f)) == 0, "ritorno lento");
                 return "OK";
             });
-            Test("canale cuffie", DialTest);
+            Test("canale cuffie", () => DialTest(0x60, 0, false));
+            Test("canale cuffie, altro formato", () => DialTest(0x20, 1, false));
+            Test("canale cuffie, rumore", () => DialTest(0x60, 0, true));
             Test("registro", () =>
             {
                 Log.Write("prima");
@@ -216,12 +218,12 @@ namespace MuteController
         }
 
         /// <summary>Cuffie finte su una connessione locale: rispondono come le Buds Pro 2 e "vengono premute".</summary>
-        static string DialTest()
+        static string DialTest(byte control, int goodRoad, bool noise)
         {
+            Settings.DialRoad = 0;
             Require(DialLink.Crc(System.Text.Encoding.ASCII.GetBytes("123456789")) == 0x4B37, "CRC");
             Require(DialLink.DeviceInfoSize == 560 && DialLink.SearchSize == 40, "strutture Bluetooth: " + DialLink.DeviceInfoSize + " " + DialLink.SearchSize);
-            byte action = 2, latency = 2;
-            int polls = 0;
+            byte action = 2, value = noise ? (byte)1 : (byte)2, original = value, target = noise ? (byte)10 : (byte)17;
             var server = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
             server.Start();
             Task.Run(() =>
@@ -234,14 +236,19 @@ namespace MuteController
                     for (int n; (n = s.Read(chunk, 0, chunk.Length)) > 0;)
                     {
                         buffer.AddRange(chunk.Take(n));
+                        byte format = chunk[1];
                         while (DialLink.Decode(buffer, out int command, out byte[] p))
                         {
+                            if (format != control) continue; // muto, come le cuffie con un formato che non riconoscono
                             byte[] answer = { 0 };
                             if (command == 0xC018) answer = new byte[] { 2, 2, 1, 2, 9, 4, 1, 1, action };
                             else if (command == 0xF003 && p[1] == 4 && p[2] == 1 && p[3] == 1) action = p[4];
-                            else if (command == 0xC041) { answer = new byte[] { latency }; polls++; }
-                            else if (command == 0xF040) latency = p[0];
-                            byte[] f = new byte[] { 0x00, 0x55, 0x13 }.Concat(DialLink.Encode(command & 0x7FFF, answer, op++)).ToArray(); // con disturbi
+                            else if (command == 0xC041) answer = new byte[] { value };
+                            else if (command == 0xC01E) answer = new byte[] { 1, value, 0 };
+                            else if (command == 0xF040) value = p[0];
+                            else if (command == 0xF00F) value = p[1];
+                            byte[] f = new byte[] { 0x00, 0x55, 0x13 }.Concat(DialLink.Encode(command & 0x7FFF, answer, op++, control)).ToArray(); // con disturbi
+                            if (control == 0x20) f = f.Take(f.Length - 2).ToArray(); // senza CRC
                             s.Write(f, 0, 6);
                             s.Flush();
                             Thread.Sleep(2);
@@ -252,25 +259,25 @@ namespace MuteController
             });
             int pressed = 0;
             long slowest = 0;
-            using (var link = new DialLink(() => new System.Net.Sockets.TcpClient("127.0.0.1", ((System.Net.IPEndPoint)server.LocalEndpoint).Port).GetStream(), () => Interlocked.Increment(ref pressed)))
+            using (var link = new DialLink(road => road != goodRoad ? throw new IOException("strada chiusa") : new System.Net.Sockets.TcpClient("127.0.0.1", ((System.Net.IPEndPoint)server.LocalEndpoint).Port).GetStream(), () => Interlocked.Increment(ref pressed)) { Noise = noise })
             {
-                Require(WaitFor(() => link.Connected, 3000), "collegamento");
+                Require(WaitFor(() => link.Connected, 9000), "collegamento");
                 Require(action == 2, "azione cambiata fuori dalla call");
                 link.Active = true;
-                Require(WaitFor(() => link.Watching && action == 17, 5000), "pressione non assegnata");
+                Require(WaitFor(() => link.Watching && action == target, 5000), "pressione non assegnata");
                 for (int i = 1; i <= 7; i++)
                 {
                     var t = Stopwatch.StartNew();
-                    latency = (byte)(3 - latency);
+                    value = (byte)(3 - value);
                     Require(WaitFor(() => pressed == i, 2000), "pressione " + i + " non rilevata");
                     slowest = Math.Max(slowest, t.ElapsedMilliseconds);
                     WaitFor(() => false, 150);
                     Require(pressed == i, "pressione " + i + " contata più volte");
                 }
                 link.Active = false;
-                Require(WaitFor(() => action == 2 && latency == 2 && !link.Watching, 3000), "azione non ripristinata a fine call");
+                Require(WaitFor(() => action == 2 && value == original && !link.Watching, 3000), "azione non ripristinata a fine call");
                 link.Active = true;
-                Require(WaitFor(() => link.Watching && action == 17, 5000), "seconda call");
+                Require(WaitFor(() => link.Watching && action == target, 5000), "seconda call");
             }
             Require(action == 2, "azione non ripristinata alla chiusura");
             server.Stop();

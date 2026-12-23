@@ -286,9 +286,9 @@ namespace MuteController
                 // Pressioni mai arrivate: si prova l'altra combinazione, una volta per call.
                 if (pressed || reopened || Settings.DialSeen) return;
                 reopened = true;
-                Settings.DialInCall = !Settings.DialInCall;
+                Settings.DialNoise = !Settings.DialNoise;
                 Task.Run(() => Settings.Save());
-                Log.Write("Nessuna pressione finora: call dichiarata alle cuffie " + (Settings.DialInCall ? "sì" : "no"));
+                Log.Write("Nessuna pressione finora: passo a leggere " + (Settings.DialNoise ? "il controllo del rumore" : "la bassa latenza"));
                 Refresh();
                 return;
             }
@@ -392,10 +392,10 @@ namespace MuteController
                 dial = null;
                 Task.Run(() => old.Dispose());
             }
-            if (dial != null) dial.Active = Armed;
+            if (dial != null) { dial.Noise = Settings.DialNoise; dial.Active = Armed; }
 
             // Letta la pressione dal canale cuffie, dichiarare la call potrebbe toglierle l'azione assegnata.
-            bool wantCall = Armed && Settings.CallSignal && (dial == null || !dial.Connected || Settings.DialInCall);
+            bool wantCall = Armed && Settings.CallSignal && (dial == null || !dial.Connected);
             if (wantCall && call == null)
             {
                 callRetryAt = clock.ElapsedMilliseconds + CallRetryMs;
