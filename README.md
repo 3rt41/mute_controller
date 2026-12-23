@@ -14,7 +14,7 @@ In call le Buds Pro 2 non inviano play/pausa al PC. Per questo l'app si collega 
 ## Uso
 
 1. Nell'app **Nothing X** sul telefono, imposta la *pressione singola* della Smart Dial su **Play/Pausa**.
-2. Scarica ed esegui [`MuteController-Setup.exe`](https://github.com/3rt41/mute_controller/raw/f962af2406bdccb1f97fd9f098a4898319764894/download/MuteController-Setup.exe): non servono permessi di amministratore e puoi scegliere l'avvio con Windows. L'installer non è firmato, quindi SmartScreen può mostrare un avviso. Si disinstalla da *Impostazioni → App*.
+2. Scarica ed esegui [`MuteController-Setup.exe`](https://github.com/3rt41/mute_controller/raw/f99e627ee9bdf08a99c904c483a34607b51cc668/download/MuteController-Setup.exe): non servono permessi di amministratore e puoi scegliere l'avvio con Windows. L'installer non è firmato, quindi SmartScreen può mostrare un avviso. Si disinstalla da *Impostazioni → App*.
 3. Entra in una call e gira la rotella di uno scatto e subito indietro, oppure premila. Un avviso a schermo e un suono confermano il cambio.
 
 Icona vicino all'orologio: grigia = nessuna call, verde = microfono attivo, rossa = microfono disattivato.
