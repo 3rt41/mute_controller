@@ -232,7 +232,15 @@ namespace MuteController
             {
                 Require(Run(300, flat) == 1 && d.Muted, "mute non rilevato in tempo");
                 Require(Run(2500, flat) == 0 && Run(15, () => 1f) == 0 && Run(2500, flat) == 0, "mute instabile");
-                Require(Run(90, room) == 1 && !d.Muted, "riattivazione non rilevata in tempo");
+                Require(Run(90, voice) == 1 && !d.Muted, "riattivazione non rilevata in tempo");
+                Run(2000, voice);
+                // Come nel registro vero: spento, residuo debole per mezzo secondo (due volte), poi piatto.
+                int changes = Run(300, flat) + Run(500, room) + Run(300, flat) + Run(500, room) + Run(5000, flat);
+                Require(changes == 1 && d.Muted, "residuo dopo lo spegnimento scambiato per riattivazione: " + changes);
+                Require(Run(300, voice) == 1 && Run(2000, voice) == 0, "riattivazione dopo il residuo");
+                // La coda della voce subito dopo lo spegnimento non è una riattivazione.
+                Require(Run(300, flat) + Run(250, voice) + Run(5000, flat) == 1 && d.Muted, "coda della voce scambiata per riattivazione");
+                Require(Run(1300, room) == 1 && !d.Muted, "riattivazione in silenzio non rilevata");
                 Run(2000, voice);
             }
             Require(d.ConfirmMs < MuteDetector.StartMs, "conferma non accorciata");

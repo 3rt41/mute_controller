@@ -40,7 +40,7 @@ namespace MuteController
                     case "headset": Headset = value; break;
                     case "sounds": Sounds = value != "0"; break;
                     case "gesture": Gesture = value != "0"; break;
-                    case "flatms": if (int.TryParse(value, out int flat)) FlatMs = Math.Max(MuteDetector.MinMs, Math.Min(MuteDetector.MaxMs, flat)); break;
+                    case "confirmms": if (int.TryParse(value, out int flat)) FlatMs = Math.Max(MuteDetector.MinMs, Math.Min(MuteDetector.MaxMs, flat)); break;
                     case "dialsaved": DialSaved = value; break;
                     case "dialaction": if (value != "0" && DialSaved == "") DialSaved = "1-1=" + value; break; // fino alla 1.12
                     case "dialroad": if (int.TryParse(value, out int road) && road >= 0 && road < DialLink.Roads) DialRoad = road; break;
@@ -71,7 +71,7 @@ namespace MuteController
             "# Usati dall'app per la pressione letta dalle cuffie: non modificare",
             "dialsaved=" + DialSaved,
             "dialroad=" + DialRoad,
-            "flatms=" + FlatMs,
+            "confirmms=" + FlatMs,
         };
     }
 

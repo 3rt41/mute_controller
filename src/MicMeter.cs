@@ -14,9 +14,10 @@ namespace MuteController
     sealed class MuteDetector
     {
         public const int StartMs = 200, MinMs = 150, MaxMs = 1500;
-        const float Flat = 0.00006f;
-        const int NoiseMs = 50, TooShortMs = 900, RealMs = 3000;
+        const float Flat = 0.00006f, Strong = 0.002f;
+        const int NoiseMs = 50, SettleMs = 1500, SettleNoiseMs = 400, WeakMs = 1200, TooShortMs = 900, RealMs = 3000;
         long flatSince = -1, noiseSince = -1, mutedAt;
+        float strongest;
         bool heard;
 
         public MuteDetector(int confirmMs) { ConfirmMs = confirmMs; }
@@ -36,13 +37,18 @@ namespace MuteController
                 return true;
             }
             flatSince = -1;
-            if (noiseSince < 0) noiseSince = now;
+            if (noiseSince < 0) { noiseSince = now; strongest = 0; }
+            strongest = Math.Max(strongest, peak);
             // Basta il fondo di rumore, se continua: non serve la voce, e un disturbo isolato non conta.
             if (now - noiseSince < NoiseMs) return false;
             heard = true;
             if (!Muted) return false;
+            // Appena spente, le cuffie mandano ancora per circa mezzo secondo un residuo intorno a 0,0002: non è una
+            // riaccensione. Quelle vere partono da 0,003, o almeno durano.
+            int needed = strongest < Strong ? WeakMs : noiseSince - mutedAt < SettleMs ? SettleNoiseMs : NoiseMs;
+            if (now - noiseSince < needed) return false;
             Muted = false;
-            long lasted = now - mutedAt;
+            long lasted = noiseSince - mutedAt;
             if (lasted < TooShortMs) ConfirmMs = Math.Min(MaxMs, ConfirmMs * 3 / 2);
             else if (lasted > RealMs) ConfirmMs = Math.Max(MinMs, ConfirmMs * 9 / 10);
             return true;
