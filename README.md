@@ -3,9 +3,9 @@
 App per Windows 10/11 che, con le CMF Buds Pro 2 connesse via Bluetooth, usa la **rotella del case** per **attivare e disattivare il microfono durante le call**. Due modi:
 
 - **uno scatto e subito uno indietro** (entro un secondo e mezzo): il volume torna dov'era. Se è già al massimo, parti girando verso il basso;
-- **una pressione** della rotella, anche con il microfono delle cuffie in uso.
+- **due pressioni rapide** della rotella, anche con il microfono delle cuffie in uso.
 
-In call le Buds Pro 2 non inviano play/pausa al PC. Per questo l'app si collega al loro canale di configurazione (quello di Nothing X) e durante la call assegna la pressione all'azione *microfono* delle cuffie; ai gesti rimanenti assegna la *modalità bassa latenza*, di cui legge i cambi. A fine call rimette i comandi che c'erano prima. Se le cuffie spengono il microfono da sole, Windows e l'app di call possono continuare a mostrarlo attivo.
+In call le Buds Pro 2 ignorano la pressione singola e ascoltano la **doppia**. L'app si collega al loro canale di configurazione (quello di Nothing X) e durante la call assegna la doppia pressione a un'azione che il PC può rilevare; a ogni doppia pressione attiva o disattiva il microfono in Windows, quindi anche l'app di call lo mostra spento. La prima volta chiede di premere 2 volte la rotella, per trovare l'azione giusta. A fine call rimette i comandi che c'erano prima.
 
 - Agisce solo sul microfono: l'audio di sistema e il volume non vengono toccati.
 - Funziona con qualsiasi app di call (Teams, Zoom, Meet…), perché agisce sul microfono a livello di Windows. Per questo l'icona del microfono *dentro* l'app di call può restare "attiva".
@@ -15,7 +15,7 @@ In call le Buds Pro 2 non inviano play/pausa al PC. Per questo l'app si collega 
 
 1. Nell'app **Nothing X** sul telefono, imposta la *pressione singola* della Smart Dial su **Play/Pausa**.
 2. Scarica ed esegui [`MuteController-Setup.exe`](https://github.com/3rt41/mute_controller/raw/efb9f529686080f9ef70718c12bb4671cb147f3a/download/MuteController-Setup.exe): non servono permessi di amministratore e puoi scegliere l'avvio con Windows. L'installer non è firmato, quindi SmartScreen può mostrare un avviso. Si disinstalla da *Impostazioni → App*.
-3. Entra in una call e gira la rotella di uno scatto e subito indietro, oppure premila. Un avviso a schermo e un suono confermano il cambio.
+3. Entra in una call e gira la rotella di uno scatto e subito indietro, oppure premila due volte di seguito. Un avviso a schermo e un suono confermano il cambio.
 
 Icona vicino all'orologio: grigia = nessuna call, verde = microfono attivo, rossa = microfono disattivato.
 A fine call (dopo 10 secondi senza app che usano il microfono) il microfono torna attivo.

@@ -118,6 +118,7 @@ namespace MuteController
             menu.Items.Add(Check("Avvia con Windows", AutoStart, v => AutoStart = v));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Impara pulsante…", null, (s, e) => StartLearning());
+            menu.Items.Add("Cerca di nuovo la doppia pressione (dalla prossima call)", null, (s, e) => { Settings.DialPress = Settings.DialSearches = 0; Settings.Save(); });
             menu.Items.Add("Ripristina pulsanti predefiniti", null, (s, e) => Settings.ResetButtons());
             menu.Items.Add("Apri impostazioni (riavvia dopo la modifica)", null, (s, e) => Open(Settings.FilePath));
             menu.Items.Add(new ToolStripSeparator());
@@ -220,7 +221,8 @@ namespace MuteController
             }
             if (phone && id == OnHook) RenewCall(); // dopo lo sgancio la call risulta già aperta
             if (id == "volume") return false;
-            bool ours = learning || (Armed && (phone || id == "rotella" || Settings.Buttons.Contains(id)));
+            bool pressedTwice = Armed && dial != null && dial.Owns(id);
+            bool ours = learning || pressedTwice || (Armed && (phone || id == "rotella" || Settings.Buttons.Contains(id)));
             // Il log su disco non deve rallentare l'hook di tastiera.
             Task.Run(() => Log.Write($"Pulsante {id} ({source}){(ours ? "" : " ignorato")}"));
             if (!ours) return false;
@@ -327,10 +329,10 @@ namespace MuteController
         void TraceSilence(AudioState now)
         {
             if (!now.MicInUse || now.MicOff) { silentPolls = 0; silent = false; return; }
-            silentPolls = now.MicPeak == 0 ? silentPolls + 1 : 0;
+            silentPolls = now.MicPeak < 0.0005f ? silentPolls + 1 : 0;
             if (silent == silentPolls >= 2) return;
             silent = !silent;
-            Log.Write(silent ? "Dal microfono arriva silenzio assoluto: spento dalle cuffie?" : "Dal microfono arriva audio");
+            Log.Write(silent ? "Dal microfono arriva silenzio (" + now.MicPeak.ToString("0.000000") + "): spento dalle cuffie?" : "Dal microfono arriva audio (" + now.MicPeak.ToString("0.000000") + ")");
         }
 
         async void EndMute()
@@ -381,7 +383,8 @@ namespace MuteController
             else if (!wantVolume && volume != null) { volume.Dispose(); volume = null; }
 
             if (enabled && audio.HeadsetConnected && dial == null)
-                dial = new DialLink(DialLink.ConnectBluetooth, () => ui.BeginInvoke((Action)(() => OnButton("rotella", "canale cuffie"))));
+                dial = new DialLink(DialLink.ConnectBluetooth, () => ui.BeginInvoke((Action)(() => OnButton("rotella", "canale cuffie"))),
+                    text => ui.BeginInvoke((Action)(() => osd.Say(text, Color.RoyalBlue, DialLink.TrialMs - 500))));
             else if (!(enabled && audio.HeadsetConnected) && dial != null)
             {
                 var old = dial;
