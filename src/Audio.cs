@@ -68,7 +68,7 @@ namespace MuteController
                         {
                             Check(v.GetMute(out bool m));
                             Check(v.GetVolume(out float level));
-                            return $"{(flow == Render ? "ascolto" : "microfono")} \"{name}\" volume {level:P0}{(m ? " MUTO" : "")}";
+                            return (flow == Render ? L.T("ascolto", "output") : L.T("microfono", "microphone")) + $" \"{name}\" volume {level:P0}" + (m ? L.T(" MUTO", " MUTED") : "");
                         }));
                     });
                 return levels;
@@ -152,7 +152,7 @@ namespace MuteController
                     if (list.Item(i, out IMMDevice d) != 0) continue;
                     // Un dispositivo Bluetooth può sparire a metà enumerazione: non deve bloccare gli altri.
                     try { action(d); }
-                    catch (COMException e) { Log.WriteOnce("Dispositivo audio saltato: " + e.Message); }
+                    catch (COMException e) { Log.WriteOnce(L.T("Dispositivo audio saltato: ", "Audio device skipped: ") + e.Message); }
                     finally { Release(d); }
                 }
             }
@@ -190,7 +190,7 @@ namespace MuteController
                     Guid iid = typeof(IAudioMeterInformation).GUID;
                     Check(d.Activate(ref iid, ClsCtxAll, IntPtr.Zero, out meter));
                 });
-            return meter ?? throw new InvalidOperationException("microfono delle cuffie non trovato");
+            return meter ?? throw new InvalidOperationException(L.T("microfono delle cuffie non trovato", "headset microphone not found"));
         }
 
         internal static float Peak(object meter)

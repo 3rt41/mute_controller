@@ -79,7 +79,7 @@ namespace MuteController
                 }
                 catch (Exception e)
                 {
-                    Log.WriteOnce("Lettura volume: " + e.Message);
+                    Log.WriteOnce(L.T("Lettura volume: ", "Reading volume: ") + e.Message);
                     if (stop.WaitOne(1000)) return;
                 }
             }

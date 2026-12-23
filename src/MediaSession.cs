@@ -27,7 +27,7 @@ namespace MuteController
             if (!File.Exists(path)) File.WriteAllBytes(path, Wav.Tone(0, 10000));
 
             player = new MediaPlayer { IsLoopingEnabled = true };
-            player.MediaFailed += (s, e) => Log.Write("Sessione multimediale: " + e.Error + " " + e.ErrorMessage);
+            player.MediaFailed += (s, e) => Log.Write(L.T("Sessione multimediale: ", "Media session: ") + e.Error + " " + e.ErrorMessage);
             player.CommandManager.IsEnabled = false; // i pulsanti li gestiamo noi
             controls = player.SystemMediaTransportControls;
             controls.IsEnabled = controls.IsPlayEnabled = controls.IsPauseEnabled = true;

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mute Controller for CMF Buds Pro 2</title>
+<meta name="description" content="Mute and unmute your microphone in calls with the dial on the CMF Buds Pro 2 case. Free app for Windows.">
+<meta property="og:title" content="Mute Controller for CMF Buds Pro 2">
+<meta property="og:description" content="Mute and unmute your microphone in calls with the dial on the case. Free app for Windows.">
+<meta property="og:image" content="https://raw.githubusercontent.com/3rt41/mute_controller/main/docs/cover-en.png">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23ff5a1f'/><circle cx='16' cy='8' r='2.5' fill='%23fff'/></svg>">
+<style>
+  :root { --bg:#ecebe7; --ink:#191918; --soft:#5d5b55; --line:#cfccc4; --card:#f7f6f3; --orange:#ff5a1f; --deep:#b93a08; --on:#17803d; --off:#c22a1f; color-scheme:light; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.55 "Segoe UI",system-ui,-apple-system,sans-serif; }
+  html[lang=en] [data-it], html[lang=it] [data-en] { display:none; }
+  .wrap { max-width:1080px; margin:auto; padding:0 24px; }
+  header { display:flex; justify-content:space-between; align-items:center; padding:22px 0; font-weight:600; }
+  header nav { display:flex; gap:18px; align-items:center; font-weight:400; }
+  a { color:inherit; text-underline-offset:3px; }
+  button.lang { font:inherit; border:1px solid var(--ink); background:none; color:inherit; border-radius:99px; padding:5px 14px; cursor:pointer; }
+  .hero { display:grid; grid-template-columns:1.05fr .95fr; gap:48px; align-items:center; padding:36px 0 72px; }
+  h1 { font-size:clamp(2.3rem,5.4vw,4rem); line-height:1.04; letter-spacing:-.03em; margin:0 0 20px; text-wrap:balance; }
+  .lead { font-size:1.2rem; color:var(--soft); margin:0 0 30px; max-width:33em; }
+  .cta { display:inline-block; background:var(--ink); color:#fff; text-decoration:none; font-weight:600; font-size:1.08rem; padding:15px 28px; border-radius:99px; }
+  .cta:hover { background:var(--deep); }
+  .small { font-size:.92rem; color:var(--soft); margin:14px 0 0; }
+  .case { background:#242423; border-radius:56px; aspect-ratio:1/1.02; max-width:420px; width:100%; margin:auto; display:grid; place-items:center; position:relative; box-shadow:0 30px 60px -30px #0008; }
+  .dial { width:47%; aspect-ratio:1; border-radius:50%; border:0; padding:0; cursor:pointer; background:var(--orange); box-shadow:0 0 0 10px #191918, inset 0 -6px 14px #0003; position:relative; transition:transform .12s; touch-action:manipulation; }
+  .dial::after { content:""; position:absolute; left:50%; top:9%; width:9%; aspect-ratio:1; margin-left:-4.5%; border-radius:50%; background:#fff; }
+  .dial:active { transform:scale(.95); }
+  :focus-visible { outline:3px solid var(--deep); outline-offset:4px; }
+  .dial:focus-visible { outline-color:#fff; outline-offset:14px; }
+  .state { position:absolute; bottom:9%; left:50%; transform:translateX(-50%); white-space:nowrap; background:var(--on); color:#fff; font-weight:600; padding:9px 20px; border-radius:10px; }
+  .state.off { background:var(--off); }
+  .try { text-align:center; }
+  section { padding:60px 0; border-top:1px solid var(--line); }
+  h2 { font-size:clamp(1.6rem,3vw,2.2rem); letter-spacing:-.02em; line-height:1.15; margin:0 0 26px; text-wrap:balance; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  .card { background:var(--card); border-radius:22px; padding:28px; }
+  .card h3 { margin:0 0 8px; font-size:1.3rem; }
+  .card p { margin:0; color:var(--soft); }
+  ol { padding-left:1.3em; margin:0; max-width:44em; } li { margin:0 0 12px; padding-left:6px; }
+  ul.facts { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:1fr 1fr; gap:22px 40px; }
+  ul.facts li { padding:0; margin:0; color:var(--soft); } ul.facts b { display:block; color:var(--ink); }
+  footer { border-top:1px solid var(--line); padding:28px 0 48px; color:var(--soft); font-size:.92rem; }
+  @media (max-width:760px) { .hero,.two,ul.facts { grid-template-columns:1fr; } .hero { padding-top:12px; gap:36px; } header nav a { display:none; } }
+  @media (prefers-reduced-motion:reduce) { .dial { transition:none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span>Mute Controller</span>
+    <nav><a href="https://github.com/3rt41/mute_controller">GitHub</a><button class="lang" type="button" id="lang"><span data-en>Italiano</span><span data-it>English</span></button></nav>
+  </header>
+
+  <div class="hero">
+    <div>
+      <h1><span data-en>Mute your mic from the earbuds case</span><span data-it>Spegni il microfono dal case delle cuffie</span></h1>
+      <p class="lead"><span data-en>In a call, press the dial on your CMF Buds Pro 2 case twice. The microphone switches off, and Teams shows it. Press twice again and you are back.</span><span data-it>In call, premi due volte la rotella del case delle CMF Buds Pro 2. Il microfono si spegne e Teams lo mostra. Altre due pressioni e torni a parlare.</span></p>
+      <a class="cta" href="https://github.com/3rt41/mute_controller/raw/main/download/MuteController-Setup.exe"><span data-en>Download for Windows</span><span data-it>Scarica per Windows</span></a>
+      <p class="small"><span data-en>Free, 0.2 MB, no administrator rights. English and Italian.</span><span data-it>Gratis, 0,2 MB, senza permessi di amministratore. Italiano e inglese.</span></p>
+    </div>
+    <div>
+      <div class="case">
+        <button class="dial" id="dial" type="button" aria-describedby="state" aria-label="Dial"></button>
+        <span class="state" id="state" role="status"></span>
+      </div>
+      <p class="small try"><span data-en>Try it: press the dial twice.</span><span data-it>Provala: premi due volte la rotella.</span></p>
+    </div>
+  </div>
+
+  <section>
+    <h2><span data-en>Two ways to do it</span><span data-it>Due modi per farlo</span></h2>
+    <div class="two">
+      <div class="card"><h3><span data-en>Press twice</span><span data-it>Due pressioni</span></h3><p><span data-en>The earbuds cut their own microphone and tell you by voice. The app notices and updates Teams.</span><span data-it>Le cuffie spengono il loro microfono e te lo dicono a voce. L'app se ne accorge e aggiorna Teams.</span></p></div>
+      <div class="card"><h3><span data-en>One click forward, one back</span><span data-it>Uno scatto avanti, uno indietro</span></h3><p><span data-en>Turn the dial and return straight away. The volume ends where it was, and Windows switches the microphone.</span><span data-it>Gira la rotella e torna subito indietro. Il volume resta dov'era e Windows cambia lo stato del microfono.</span></p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span data-en>Set up in a minute</span><span data-it>Pronta in un minuto</span></h2>
+    <ol data-en>
+      <li>Connect the CMF Buds Pro 2 to your PC over Bluetooth.</li>
+      <li>Run the installer. It is not signed, so Windows SmartScreen may ask: choose <b>More info</b>, then <b>Run anyway</b>.</li>
+      <li>Join a call and press the dial twice.</li>
+    </ol>
+    <ol data-it>
+      <li>Collega le CMF Buds Pro 2 al PC via Bluetooth.</li>
+      <li>Avvia l'installer. Non è firmato, quindi Windows SmartScreen può chiedere conferma: scegli <b>Ulteriori informazioni</b>, poi <b>Esegui comunque</b>.</li>
+      <li>Entra in una call e premi due volte la rotella.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2><span data-en>Good to know</span><span data-it>Buono a sapersi</span></h2>
+    <ul class="facts" data-en>
+      <li><b>Only the microphone</b>System sound and volume stay as they are.</li>
+      <li><b>Your controls come back</b>When the call ends, the dial does what it did before.</li>
+      <li><b>Tested with Microsoft Teams on Windows 11</b>In other call apps the double press still cuts the microphone, but their icon may not change.</li>
+      <li><b>One app at a time</b>If Nothing X is open on your phone, close it during calls: it may keep the earbuds busy.</li>
+    </ul>
+    <ul class="facts" data-it>
+      <li><b>Solo il microfono</b>L'audio di sistema e il volume restano come sono.</li>
+      <li><b>I tuoi comandi tornano</b>A fine call la rotella fa quello che faceva prima.</li>
+      <li><b>Provata con Microsoft Teams su Windows 11</b>Nelle altre app la doppia pressione spegne comunque il microfono, ma la loro icona può non cambiare.</li>
+      <li><b>Un'app alla volta</b>Se Nothing X è aperta sul telefono, chiudila durante le call: potrebbe tenere occupate le cuffie.</li>
+    </ul>
+  </section>
+
+  <footer><span data-en>Independent project, not affiliated with Nothing, CMF or Microsoft.</span><span data-it>Progetto indipendente, non collegato a Nothing, CMF o Microsoft.</span> <a href="https://github.com/3rt41/mute_controller">GitHub</a></footer>
+</div>
+<script>
+  const root = document.documentElement, state = document.getElementById('state');
+  let off = false, last = -Infinity;
+  const words = { en: ['Microphone ON', 'Microphone OFF'], it: ['Microfono ATTIVATO', 'Microfono DISATTIVATO'] };
+  function draw() { state.textContent = words[root.lang][off ? 1 : 0]; state.classList.toggle('off', off); }
+  const asked = new URLSearchParams(location.search).get('lang');
+  root.lang = asked === 'it' || asked === 'en' ? asked : (navigator.language || 'en').toLowerCase().startsWith('it') ? 'it' : 'en';
+  document.getElementById('lang').onclick = () => { root.lang = root.lang === 'it' ? 'en' : 'it'; draw(); };
+  document.getElementById('dial').onclick = () => {
+    const now = performance.now();
+    if (now - last < 600) { off = !off; last = -Infinity; draw(); } else last = now;
+  };
+  draw();
+</script>
+</body>
+</html>

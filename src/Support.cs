@@ -7,6 +7,21 @@ using System.Threading;
 
 namespace MuteController
 {
+    /// <summary>Testi in italiano se Windows è in italiano, altrimenti in inglese.</summary>
+    static class L
+    {
+        static bool italian = SystemIsItalian;
+        static bool SystemIsItalian => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "it";
+        public static string Choice { get; private set; } = "auto";
+        public static string T(string it, string en) => italian ? it : en;
+
+        public static void Choose(string language)
+        {
+            Choice = language == "it" || language == "en" ? language : "auto";
+            italian = Choice == "it" || (Choice == "auto" && SystemIsItalian);
+        }
+    }
+
     static class Settings
     {
         public static readonly string Folder = Path.Combine(
@@ -37,6 +52,7 @@ namespace MuteController
                 string value = line.Substring(eq + 1).Trim();
                 switch (line.Substring(0, eq).Trim().ToLowerInvariant())
                 {
+                    case "language": L.Choose(value.ToLowerInvariant()); break;
                     case "headset": Headset = value; break;
                     case "sounds": Sounds = value != "0"; break;
                     case "gesture": Gesture = value != "0"; break;
@@ -58,17 +74,19 @@ namespace MuteController
 
         static string[] Lines() => new[]
         {
-            "# Parte del nome Bluetooth delle cuffie (vuoto = funziona con qualsiasi dispositivo)",
+            L.T("# Lingua: auto (quella di Windows), it, en", "# Language: auto (same as Windows), it, en"),
+            "language=" + L.Choice,
+            L.T("# Parte del nome Bluetooth delle cuffie (vuoto = funziona con qualsiasi dispositivo)", "# Part of the headset Bluetooth name (empty = works with any device)"),
             "headset=" + Headset,
-            "# Segnale acustico a ogni cambio di stato (1/0)",
+            L.T("# Segnale acustico a ogni cambio di stato (1/0)", "# Sound at every change (1/0)"),
             "sounds=" + (Sounds ? "1" : "0"),
-            "# Rotella: uno scatto e subito indietro attiva/disattiva il microfono in call (1/0)",
+            L.T("# Rotella: uno scatto e subito indietro attiva/disattiva il microfono in call (1/0)", "# Dial: one click and straight back toggles the microphone in calls (1/0)"),
             "gesture=" + (Gesture ? "1" : "0"),
-            "# Dichiara la call alle cuffie, per ricevere la pressione in modalità telefono (1/0)",
+            L.T("# Dichiara la call alle cuffie, per ricevere la pressione in modalità telefono (1/0)", "# Signal the call to the headset, to receive the press in phone mode (1/0)"),
             "phonemode=" + (CallSignal ? "1" : "0"),
-            "# Pulsanti che attivano e disattivano il microfono durante le call",
+            L.T("# Pulsanti che attivano e disattivano il microfono durante le call", "# Buttons that toggle the microphone during calls"),
             "buttons=" + string.Join(",", Buttons),
-            "# Usati dall'app per la pressione letta dalle cuffie: non modificare",
+            L.T("# Usati dall'app per la pressione letta dalle cuffie: non modificare", "# Used by the app to talk to the earbuds: do not edit"),
             "dialsaved=" + DialSaved,
             "dialroad=" + DialRoad,
             "confirmms=" + FlatMs,

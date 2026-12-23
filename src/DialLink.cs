@@ -68,7 +68,8 @@ namespace MuteController
         }
 
         /// <summary>I dettagli dei tentativi si scrivono solo per i primi giri, poi riempirebbero il registro.</summary>
-        void Detail(string text) { if (failures < 2 * Roads) Log.Write("Canale cuffie: " + text); }
+        static string Prefix => L.T("Canale cuffie: ", "Headset channel: ");
+        void Detail(string text) { if (failures < 2 * Roads) Log.Write(Prefix + text); }
 
         void Run()
         {
@@ -81,21 +82,21 @@ namespace MuteController
                     {
                         lost = answered = false;
                         new Thread(Read) { IsBackground = true }.Start(stream);
-                        Detail("collegato (strada " + (road + 1) + "), attendo risposta");
+                        Detail(L.T("collegato (strada ", "connected (route ") + (road + 1) + L.T("), attendo risposta", "), waiting for a reply"));
                         Greet();
                         failures = 0;
                         Connected = true;
-                        Log.Write("Canale cuffie: LE CUFFIE RISPONDONO (strada " + (road + 1) + ", messaggi " + BitConverter.ToString(header, 0, 2) + ")");
+                        Log.Write(Prefix + L.T("LE CUFFIE RISPONDONO (strada ", "THE EARBUDS REPLY (route ") + (road + 1) + L.T(", messaggi ", ", messages ") + BitConverter.ToString(header, 0, 2) + ")");
                         if (Settings.DialRoad != road) { Settings.DialRoad = road; Settings.Save(); }
                         Serve();
                     }
                 }
-                catch (Exception e) { if (!stopped) Detail("strada " + (road + 1) + ": " + e.Message); }
+                catch (Exception e) { if (!stopped) Detail(L.T("strada ", "route ") + (road + 1) + ": " + e.Message); }
                 bool worked = Connected;
                 Connected = internalMute = false;
                 if (worked) { quit.WaitOne(1000); continue; }
                 road = (road + 1) % Roads;
-                if (++failures == 2 * Roads) Log.Write("Canale cuffie: nessuna risposta per ora, continuo a provare");
+                if (++failures == 2 * Roads) Log.Write(Prefix + L.T("nessuna risposta per ora, continuo a provare", "no reply yet, still trying"));
                 quit.WaitOne(failures % Roads == 0 ? RetryMs : 500);
             }
         }
@@ -109,7 +110,7 @@ namespace MuteController
                 header = candidate;
                 foreach (int command in Greeting)
                 {
-                    if (lost) throw new IOException("canale chiuso dalle cuffie");
+                    if (lost) throw new IOException(L.T("canale chiuso dalle cuffie", "channel closed by the earbuds"));
                     if (stopped) return;
                     Send(command, new byte[0]);
                     quit.WaitOne(100);
@@ -117,7 +118,7 @@ namespace MuteController
                 for (int i = 0; i < 10 && !answered && !lost && !stopped; i++) quit.WaitOne(100);
                 if (answered || stopped) return;
             }
-            throw new IOException(lost ? "canale chiuso dalle cuffie" : "nessuna risposta");
+            throw new IOException(lost ? L.T("canale chiuso dalle cuffie", "channel closed by the earbuds") : L.T("nessuna risposta", "no reply"));
         }
 
         void Serve()
@@ -129,7 +130,7 @@ namespace MuteController
                 if (active) Watch();
                 else wake.WaitOne(1000);
             }
-            if (lost && !stopped) throw new IOException("collegamento interrotto");
+            if (lost && !stopped) throw new IOException(L.T("collegamento interrotto", "connection lost"));
         }
 
         void Watch()
@@ -149,7 +150,7 @@ namespace MuteController
                     Table().TryGetValue(DoublePress, out action);
                 }
                 internalMute = action == MuteMic;
-                Log.Write(internalMute ? "Canale cuffie: PRONTO, premi 2 volte la rotella" : "Canale cuffie: comando rifiutato, azione " + action);
+                Log.Write(Prefix + (internalMute ? L.T("PRONTO, premi 2 volte la rotella", "READY, press the dial twice") : L.T("comando rifiutato, azione ", "command rejected, action ") + action));
                 while (active && !stopped && !lost) wake.WaitOne(1000);
             }
             finally
@@ -182,7 +183,7 @@ namespace MuteController
                 string[] e = entry.Split('=');
                 if (e.Length == 2 && byte.TryParse(e[1], out byte action)) Assign(e[0], action);
             }
-            Log.Write("Canale cuffie: comandi originali ripristinati");
+            Log.Write(Prefix + L.T("comandi originali ripristinati", "original controls restored"));
             Settings.DialSaved = "";
             Settings.Save();
         }
@@ -199,7 +200,7 @@ namespace MuteController
         {
             for (int i = 0; i < Attempts; i++)
             {
-                if (lost) throw new IOException("collegamento interrotto");
+                if (lost) throw new IOException(L.T("collegamento interrotto", "connection lost"));
                 lock (replyGate) { awaited = command & 0x7FFF; reply = null; }
                 Send(command, payload);
                 lock (replyGate)
@@ -209,7 +210,7 @@ namespace MuteController
                     if (reply != null) return reply;
                 }
             }
-            throw new IOException("nessuna risposta a " + command.ToString("X4"));
+            throw new IOException(L.T("nessuna risposta a ", "no reply to ") + command.ToString("X4"));
         }
 
         void Received(int command, byte[] payload)
@@ -222,7 +223,7 @@ namespace MuteController
                 if (expected) { reply = payload; Monitor.Pulse(replyGate); }
             }
             if (expected) return;
-            Log.Write($"Messaggio cuffie {command:X4}: {BitConverter.ToString(payload)}");
+            Log.Write(L.T("Messaggio cuffie", "Earbuds message") + $" {command:X4}: {BitConverter.ToString(payload)}");
         }
 
         void Read(object source)
@@ -230,19 +231,19 @@ namespace MuteController
             var input = (Stream)source;
             var buffer = new List<byte>();
             var chunk = new byte[1024];
-            string reason = "chiuso";
+            string reason = L.T("chiuso", "closed");
             try
             {
                 for (int n; (n = input.Read(chunk, 0, chunk.Length)) > 0;)
                 {
-                    if (!answered) Detail("ricevuto " + BitConverter.ToString(chunk, 0, Math.Min(n, 64)));
+                    if (!answered) Detail(L.T("ricevuto ", "received ") + BitConverter.ToString(chunk, 0, Math.Min(n, 64)));
                     buffer.AddRange(chunk.Take(n));
                     while (Decode(buffer, out int command, out byte[] payload)) Received(command, payload);
                 }
             }
             catch (Exception e) when (e is IOException || e is ObjectDisposedException || e is InvalidOperationException || e is UnauthorizedAccessException) { reason = e.Message; }
             if (input != stream) return;
-            if (!answered) Detail("lettura terminata: " + reason);
+            if (!answered) Detail(L.T("lettura terminata: ", "reading ended: ") + reason);
             lost = true;
             wake.Set();
         }
@@ -313,7 +314,7 @@ namespace MuteController
         public static Stream ConnectBluetooth(int road)
         {
             var found = Find(Settings.Headset);
-            if (found.Count == 0) throw new IOException("cuffie non trovate tra i dispositivi Bluetooth connessi");
+            if (found.Count == 0) throw new IOException(L.T("cuffie non trovate tra i dispositivi Bluetooth connessi", "headset not found among the connected Bluetooth devices"));
             if (road == 1) return OpenPort(found);
             Exception last = null;
             foreach (ulong address in found)
@@ -345,7 +346,7 @@ namespace MuteController
                             }
                         }
                 }
-            throw new IOException("nessuna porta COM per le cuffie");
+            throw new IOException(L.T("nessuna porta COM per le cuffie", "no COM port for the headset"));
         }
 
         static List<ulong> Find(string name)

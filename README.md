@@ -1,49 +1,59 @@
+**English** · [Italiano](README.it.md)
+
 # Mute Controller
 
-App per Windows 10/11 che, con le CMF Buds Pro 2 connesse via Bluetooth, usa la **rotella del case** per **attivare e disattivare il microfono durante le call**. Due modi:
+**Mute and unmute your microphone in calls with the dial on the CMF Buds Pro 2 charging case.** Free app for Windows, in English and Italian.
 
-- **uno scatto e subito uno indietro** (entro un secondo e mezzo): il volume torna dov'era. Se è già al massimo, parti girando verso il basso;
-- **due pressioni rapide** della rotella, anche con il microfono delle cuffie in uso.
+![The dial on the case with the "Microphone OFF" label](docs/cover-en.png)
 
-In call le Buds Pro 2 eseguono solo la **doppia** pressione, e l'azione *microfono* lo spegne dentro le cuffie senza avvisare il PC. L'app si collega al loro canale di configurazione (quello di Nothing X), assegna quell'azione durante la call, riconosce lo spegnimento dal livello del microfono e lo comunica all'app di call con **Win+Alt+K** (Windows 11). Il tempo di riconoscimento parte da 0,2 secondi e si regola da solo. A fine call rimette i comandi che c'erano prima.
+### [⬇ Download for Windows](https://github.com/3rt41/mute_controller/raw/main/download/MuteController-Setup.exe)
 
-- Agisce solo sul microfono: l'audio di sistema e il volume non vengono toccati.
-- Funziona con qualsiasi app di call (Teams, Zoom, Meet…), perché agisce sul microfono a livello di Windows. Per questo l'icona del microfono *dentro* l'app di call può restare "attiva".
-- Fuori dalle call la rotella fa quello che faceva prima.
+## How it works
 
-## Uso
+In a call, do one of these:
 
-1. Nell'app **Nothing X** sul telefono, imposta la *pressione singola* della Smart Dial su **Play/Pausa**.
-2. Scarica ed esegui [`MuteController-Setup.exe`](https://github.com/3rt41/mute_controller/raw/964ad8cc35a0260637c29bef30f6760c30042fcb/download/MuteController-Setup.exe): non servono permessi di amministratore e puoi scegliere l'avvio con Windows. L'installer non è firmato, quindi SmartScreen può mostrare un avviso. Si disinstalla da *Impostazioni → App*.
-3. Entra in una call e gira la rotella di uno scatto e subito indietro, oppure premila due volte di seguito. Un avviso a schermo e un suono confermano il cambio.
+- **Press the dial twice, quickly.** The earbuds switch their own microphone off and tell you by voice; the app updates Teams.
+- **Turn the dial one click and straight back.** The volume ends where it was, and Windows switches the microphone. If the volume is at its maximum, start by turning it down.
 
-Icona vicino all'orologio: grigia = nessuna call, verde = microfono attivo, rossa = microfono disattivato.
-A fine call (dopo 10 secondi senza app che usano il microfono) il microfono torna attivo.
+Only the microphone changes: system sound and volume are left alone. When the call ends, the dial goes back to what it did before.
 
-## Se la pressione non fa nulla
+## Install
 
-- Usa lo scatto avanti e indietro: non dipende dalla pressione.
-- Nel registro, a call iniziata, deve comparire **Canale cuffie: PRONTO**. Se compare *nessuna risposta*, chiudi Nothing X sul telefono: potrebbe occupare il canale.
-- **Pressione in modalità telefono**, nel menu, dichiara la call alle cuffie e usa il loro comando telefonico come toggle. Un'app di call che gestisce lo stesso comando potrebbe invece chiudere la call: provala prima in una call di prova e, se succede, disattivala.
-- Se le cuffie sono collegate anche al telefono, la pressione può andare al telefono: disattiva lì il Bluetooth e riprova.
-- **Registro in tempo reale** (doppio clic sull'icona): mostra ogni comando della rotella nel momento in cui arriva e cosa ne fa l'app. **Copia tutto** prepara il testo da incollare in una segnalazione.
-- Se in call le cuffie non inviano la pressione, si può provare a tenerle in modalità musica: `control printers` → proprietà delle cuffie → *Servizi* → togli **Telefonia mani libere**, ricollega le cuffie e in call usa il microfono del PC (quello delle cuffie non sarà disponibile). Soluzione non ancora verificata.
-- Se arriva un pulsante diverso da play/pausa: **Impara pulsante…**.
-- Se hai rinominato le cuffie, correggi `headset=` in **Apri impostazioni**.
+1. Connect the CMF Buds Pro 2 to your PC over Bluetooth.
+2. Run [`MuteController-Setup.exe`](https://github.com/3rt41/mute_controller/raw/main/download/MuteController-Setup.exe). It needs no administrator rights. It is not signed, so SmartScreen may ask: choose **More info**, then **Run anyway**.
+3. Join a call and press the dial twice.
 
-Nota: durante una call anche il tasto play/pausa della tastiera attiva e disattiva il microfono.
+The icon next to the clock is grey outside calls, green when the microphone is on and red when it is off. Double-click it for the live log.
 
-## Compilazione
+The app follows the Windows display language: Italian if Windows is in Italian, English otherwise. To force one, set `language=it` or `language=en` in **Open settings** and restart the app.
 
-Servono l'SDK .NET 8 (o successivo) e NSIS:
+## Requirements and limits
+
+- Tested with the **CMF Buds Pro 2** and **Microsoft Teams** on **Windows 11**.
+- After a double press the call app is updated with **Win+Alt+K**, a Windows 11 shortcut. In apps that do not support it, the earbuds still cut the microphone but the app's icon does not change.
+- Win+Alt+K *toggles*. If you also mute from Teams or with the turn gesture, the two can end up reversed: click the microphone in Teams once to realign them.
+- A single press does nothing in a call: the earbuds ignore it.
+
+## Troubleshooting
+
+- **The press does nothing.** The live log should show **Headset channel: READY** once a call has started. If it does not, close Nothing X on your phone: it may be holding the connection.
+- **You renamed the earbuds.** Change `headset=` in **Open settings**.
+- **Something else.** Open the live log, choose **Copy all** and paste it into an [issue](https://github.com/3rt41/mute_controller/issues). Check it first: it contains device names.
+
+During a call, the play/pause key on your keyboard toggles the microphone too.
+
+## Build
+
+You need the .NET 8 SDK or later, and NSIS:
 
 ```bash
 dotnet build src -c Release -o out && mkdir -p dist && makensis installer/MuteController.nsi
 ```
 
-GitHub Actions compila l'installer a ogni push e lo prova su Windows (`installer/test.ps1`).
-`MuteController.exe --selftest risultato.txt` verifica i componenti sul PC; va eseguito senza call aperte.
+GitHub Actions builds the installer on every push and tests it on Windows (`installer/test.ps1`).
 
-## Riconoscimenti
+## Credits
 
-Il modo di ricevere la pressione dalla sessione multimediale è ispirato a [Dial Control](https://github.com/Yuvraj675/dial-control) (licenza MIT). Il protocollo delle cuffie è documentato dai progetti [ear-web](https://github.com/radiance-project/ear-web) e [BudsLink](https://github.com/maniacx/BudsLink).
+Receiving the press through the media session is inspired by [Dial Control](https://github.com/Yuvraj675/dial-control) (MIT). The earbuds protocol is documented by [ear-web](https://github.com/radiance-project/ear-web) and [BudsLink](https://github.com/maniacx/BudsLink).
+
+Independent project, not affiliated with Nothing, CMF or Microsoft.

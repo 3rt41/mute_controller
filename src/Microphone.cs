@@ -9,7 +9,7 @@ namespace MuteController
     sealed class Microphone : IDisposable
     {
         readonly IntPtr handle;
-        public string Description { get; } = "predefinito";
+        public string Description { get; } = L.T("predefinito", "default");
 
         public Microphone(List<string> deviceNames, string headset)
         {
@@ -25,7 +25,7 @@ namespace MuteController
             }
             var format = new WaveFormat { Tag = 1, Channels = 1, Rate = 16000, Bytes = 32000, Align = 2, Bits = 16 };
             int result = waveInOpen(out handle, device, ref format, IntPtr.Zero, IntPtr.Zero, 0);
-            if (result != 0) throw new InvalidOperationException("Impossibile aprire il microfono (codice " + result + ").");
+            if (result != 0) throw new InvalidOperationException(L.T("Impossibile aprire il microfono (codice ", "Cannot open the microphone (code ") + result + ").");
             waveInStart(handle);
         }
 

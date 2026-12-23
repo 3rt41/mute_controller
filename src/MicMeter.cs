@@ -97,7 +97,8 @@ namespace MuteController
                             else if (detector.Feed(peak, now))
                             {
                                 onChange(detector.Muted);
-                                Log.Write($"Doppia pressione: microfono {(detector.Muted ? "SPENTO" : "ACCESO")} dalle cuffie (livello {peak:0.000000}, conferma {detector.ConfirmMs} ms)");
+                                Log.Write((detector.Muted ? L.T("Doppia pressione: microfono SPENTO dalle cuffie", "Double press: microphone OFF in the earbuds") : L.T("Doppia pressione: microfono ACCESO dalle cuffie", "Double press: microphone ON in the earbuds"))
+                                    + $" ({peak:0.000000}, {detector.ConfirmMs} ms)");
                                 if (Settings.FlatMs != detector.ConfirmMs) { Settings.FlatMs = detector.ConfirmMs; Settings.Save(); }
                             }
                             if (stop.WaitOne(PollMs)) return;
@@ -106,7 +107,7 @@ namespace MuteController
                 }
                 catch (Exception e)
                 {
-                    Log.WriteOnce("Livello microfono: " + e.Message);
+                    Log.WriteOnce(L.T("Livello microfono: ", "Microphone level: ") + e.Message);
                     if (stop.WaitOne(1000)) return;
                 }
             }
@@ -127,7 +128,7 @@ namespace MuteController
                 inputs[i] = Key(keys[i], false);
                 inputs[5 - i] = Key(keys[i], true);
             }
-            if (SendInput(6, inputs, Marshal.SizeOf(typeof(Input))) != 6) Log.Write("Win+Alt+K non inviato: " + Marshal.GetLastWin32Error());
+            if (SendInput(6, inputs, Marshal.SizeOf(typeof(Input))) != 6) Log.Write(L.T("Win+Alt+K non inviato: ", "Win+Alt+K not sent: ") + Marshal.GetLastWin32Error());
         }
 
         static Input Key(byte code, bool up) => new Input { Type = 1, Key = code, Flags = (up ? 2u : 0) | (code == 0x5B ? 1u : 0) };

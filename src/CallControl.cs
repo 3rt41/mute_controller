@@ -25,7 +25,7 @@ namespace MuteController
         public static List<string> Describe()
         {
             var paths = Paths();
-            return paths.Count == 0 ? new List<string> { "nessuno" } : paths.ConvertAll(p => (IsUsb(p) ? "[USB, ignorato] " : "") + p);
+            return paths.Count == 0 ? new List<string> { L.T("nessuno", "none") } : paths.ConvertAll(p => (IsUsb(p) ? L.T("[USB, ignorato] ", "[USB, ignored] ") : "") + p);
         }
 
         public void Start()
@@ -39,12 +39,12 @@ namespace MuteController
                 {
                     if (IsUsb(path)) continue; // cuffie USB: non sono le nostre
                     var h = CreateFile(path, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
-                    if (h.IsInvalid) { Log.Write("Controllo chiamate non apribile (" + Marshal.GetLastWin32Error() + "): " + path); continue; }
-                    if (Declare(h)) { devices.Add(h); Log.Write("Call segnalata alle cuffie: " + path); }
+                    if (h.IsInvalid) { Log.Write(L.T("Controllo chiamate non apribile (", "Cannot open call control (") + Marshal.GetLastWin32Error() + "): " + path); continue; }
+                    if (Declare(h)) { devices.Add(h); Log.Write(L.T("Call segnalata alle cuffie: ", "Call signalled to the headset: ") + path); }
                     else h.Dispose();
                 }
                 found = devices.Count > 0;
-                if (!found) { if (!explained) Log.Write("Nessun controllo chiamate Bluetooth utilizzabile. In Windows: " + Registered()); explained = true; }
+                if (!found) { if (!explained) Log.Write(L.T("Nessun controllo chiamate Bluetooth utilizzabile. In Windows: ", "No usable Bluetooth call control. In Windows: ") + Registered()); explained = true; }
             }
         }
 
@@ -56,7 +56,7 @@ namespace MuteController
             using (var root = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\BTHHFENUM"))
             {
                 string[] names = root?.GetSubKeyNames() ?? new string[0];
-                return names.Length == 0 ? "nessun dispositivo di telefonia" : string.Join(", ", names);
+                return names.Length == 0 ? L.T("nessun dispositivo di telefonia", "no telephony device") : string.Join(", ", names);
             }
         }
 
@@ -67,7 +67,7 @@ namespace MuteController
                 foreach (var h in devices)
                 {
                     bool closed = Signal(h, false), opened = Signal(h, true);
-                    Log.Write("Call ridichiarata alle cuffie" + (closed && opened ? "" : " (rifiutata)"));
+                    Log.Write(L.T("Call ridichiarata alle cuffie", "Call signalled again to the headset") + (closed && opened ? "" : L.T(" (rifiutata)", " (rejected)")));
                 }
         }
 
@@ -98,16 +98,16 @@ namespace MuteController
             try
             {
                 var caps = new ushort[32]; // HIDP_CAPS: [3] = lunghezza del report di output
-                if (HidP_GetCaps(data, caps) != Success || caps[3] == 0) { Log.Write("Controllo chiamate senza output"); return false; }
+                if (HidP_GetCaps(data, caps) != Success || caps[3] == 0) { Log.Write(L.T("Controllo chiamate senza output", "Call control without output")); return false; }
                 var report = new byte[caps[3]];
                 var usage = new ushort[] { 0x17 }; // LED page, Off-Hook
                 int n = 1;
                 // Con il primo byte a zero HidP inserisce da sé il report ID corretto.
                 int status = HidP_SetUsages(1, 0x08, 0, usage, ref n, data, report, report.Length);
-                if (status != Success) { Log.Write("LED Off-Hook non disponibile: 0x" + status.ToString("X8")); return false; }
+                if (status != Success) { Log.Write(L.T("LED Off-Hook non disponibile: 0x", "Off-Hook LED unavailable: 0x") + status.ToString("X8")); return false; }
                 if (!inCall) { byte id = report[0]; Array.Clear(report, 0, report.Length); report[0] = id; }
                 if (HidD_SetOutputReport(device, report, report.Length) || WriteFile(device, report, report.Length, out _, IntPtr.Zero)) return true;
-                Log.Write("Segnalazione call rifiutata: " + Marshal.GetLastWin32Error());
+                Log.Write(L.T("Segnalazione call rifiutata: ", "Call signal rejected: ") + Marshal.GetLastWin32Error());
                 return false;
             }
             finally { HidD_FreePreparsedData(data); }

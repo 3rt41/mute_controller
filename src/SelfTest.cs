@@ -61,6 +61,16 @@ namespace MuteController
             Test("canale cuffie", () => DialTest(0x60, 0));
             Test("canale cuffie, altro formato", () => DialTest(0x20, 1));
             Test("livello microfono", DetectorTest);
+            Test("lingue", () =>
+            {
+                string before = L.Choice;
+                L.Choose("it"); Require(L.T("sì", "yes") == "sì", "italiano");
+                L.Choose("en"); Require(L.T("sì", "yes") == "yes", "inglese");
+                L.Choose("auto");
+                string used = L.T("italiano", "inglese");
+                L.Choose(before);
+                return "OK, Windows " + System.Globalization.CultureInfo.CurrentUICulture.Name + ": " + used;
+            });
             Test("registro", () =>
             {
                 Log.Write("prima");

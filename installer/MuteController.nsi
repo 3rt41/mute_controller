@@ -5,7 +5,7 @@ Unicode true
 !include Sections.nsh
 
 !define NAME "Mute Controller"
-!define VERSION "1.17.0"
+!define VERSION "2.0.0"
 !define EXE "MuteController.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MuteController"
 !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
@@ -16,13 +16,7 @@ InstallDir "$LOCALAPPDATA\Programs\MuteController"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 VIProductVersion "${VERSION}.0"
-VIAddVersionKey ProductName "${NAME}"
-VIAddVersionKey ProductVersion "${VERSION}"
-VIAddVersionKey FileVersion "${VERSION}"
-VIAddVersionKey FileDescription "Installazione di ${NAME}"
-VIAddVersionKey LegalCopyright ""
-
-!define MUI_WELCOMEPAGE_TEXT "Con le CMF Buds Pro 2 connesse, la rotella del case attiva e disattiva il microfono durante le call: premila, oppure girala di uno scatto e subito indietro.$\r$\n$\r$\nPer usare la pressione, nell'app Nothing X sul telefono imposta la pressione singola della Smart Dial su Play/Pausa.$\r$\n$\r$\nSe hai già avviato una versione senza installer, chiudila dall'icona vicino all'orologio (tasto destro, Esci)."
+!define MUI_WELCOMEPAGE_TEXT "$(Welcome)"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
@@ -30,14 +24,35 @@ VIAddVersionKey LegalCopyright ""
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
+; La lingua segue quella di Windows; la prima è quella di riserva.
+!insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Italian"
+
+!macro VersionInfo LANG DESCRIPTION
+  VIAddVersionKey /LANG=${LANG} ProductName "${NAME}"
+  VIAddVersionKey /LANG=${LANG} ProductVersion "${VERSION}"
+  VIAddVersionKey /LANG=${LANG} FileVersion "${VERSION}"
+  VIAddVersionKey /LANG=${LANG} FileDescription "${DESCRIPTION}"
+  VIAddVersionKey /LANG=${LANG} LegalCopyright ""
+!macroend
+!insertmacro VersionInfo ${LANG_ENGLISH} "${NAME} Setup"
+!insertmacro VersionInfo ${LANG_ITALIAN} "Installazione di ${NAME}"
+
+LangString Welcome ${LANG_ENGLISH} "With your CMF Buds Pro 2 connected, the dial on the charging case switches the microphone on and off during calls: press it twice, or turn it one click and straight back.$\r$\n$\r$\nIf Nothing X is open on your phone, close it during calls: it may keep the earbuds busy."
+LangString Welcome ${LANG_ITALIAN} "Con le CMF Buds Pro 2 connesse, la rotella del case attiva e disattiva il microfono durante le call: premila due volte, oppure girala di uno scatto e subito indietro.$\r$\n$\r$\nSe Nothing X è aperta sul telefono, chiudila durante le call: potrebbe tenere occupate le cuffie."
+LangString StillRunning ${LANG_ENGLISH} "${NAME} is still running. Close it from the icon next to the clock and try again."
+LangString StillRunning ${LANG_ITALIAN} "${NAME} è ancora in esecuzione. Chiudilo dall'icona vicino all'orologio e riprova."
+LangString NeedsNet ${LANG_ENGLISH} "This app needs .NET Framework 4.8 (included in Windows 11 and in an up-to-date Windows 10). Update Windows and try again."
+LangString NeedsNet ${LANG_ITALIAN} "Serve .NET Framework 4.8 (incluso in Windows 11 e in Windows 10 aggiornato). Aggiorna Windows e riprova."
+LangString StartWithWindows ${LANG_ENGLISH} "Start with Windows"
+LangString StartWithWindows ${LANG_ITALIAN} "Avvia con Windows"
 
 ; Chiude l'app in esecuzione prima di toccarne i file.
 !macro QuitApp
   ${If} ${FileExists} "$INSTDIR\${EXE}"
     ExecWait '"$INSTDIR\${EXE}" --quit' $0
     ${If} $0 <> 0
-      MessageBox MB_ICONSTOP "${NAME} è ancora in esecuzione. Chiudilo dall'icona vicino all'orologio e riprova." /SD IDOK
+      MessageBox MB_ICONSTOP "$(StillRunning)" /SD IDOK
       SetErrorLevel 2
       Quit
     ${EndIf}
@@ -64,14 +79,14 @@ Section "${NAME}" SecApp
   DeleteRegValue HKCU "${RUN_KEY}" "MuteController"
 SectionEnd
 
-Section "Avvia con Windows" SecRun
+Section "$(StartWithWindows)" SecRun
   WriteRegStr HKCU "${RUN_KEY}" "MuteController" '"$INSTDIR\${EXE}"'
 SectionEnd
 
 Function .onInit
   ReadRegDWORD $0 HKLM "SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" "Release"
   ${If} $0 < 528040
-    MessageBox MB_ICONSTOP "Serve .NET Framework 4.8 (incluso in Windows 11 e in Windows 10 aggiornato). Aggiorna Windows e riprova." /SD IDOK
+    MessageBox MB_ICONSTOP "$(NeedsNet)" /SD IDOK
     SetErrorLevel 3
     Quit
   ${EndIf}
