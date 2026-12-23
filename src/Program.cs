@@ -85,6 +85,7 @@ namespace MuteController
         MediaSession session;
         VolumeWatcher volume;
         CallControl call;
+        DialLink dial;
         long echoUntil, offHookEchoUntil;
         LiveLog live;
         int reclaims, micChanges;
@@ -216,7 +217,7 @@ namespace MuteController
             }
             if (phone && id == OnHook) RenewCall(); // dopo lo sgancio la call risulta già aperta
             if (id == "volume") return false;
-            bool ours = learning || (Armed && (phone || Settings.Buttons.Contains(id)));
+            bool ours = learning || (Armed && (phone || id == "rotella" || Settings.Buttons.Contains(id)));
             // Il log su disco non deve rallentare l'hook di tastiera.
             Task.Run(() => Log.Write($"Pulsante {id} ({source}){(ours ? "" : " ignorato")}"));
             if (!ours) return false;
@@ -251,6 +252,12 @@ namespace MuteController
             offHookEchoUntil = Math.Max(echoUntil, clock.ElapsedMilliseconds + OffHookEchoMs);
         }
 
+        void OnDial()
+        {
+            if (!Settings.DialSeen) { Settings.DialSeen = true; Task.Run(() => Settings.Save()); }
+            OnButton("rotella", "canale cuffie");
+        }
+
         async void RenewCall()
         {
             var current = call;
@@ -274,6 +281,17 @@ namespace MuteController
             if (now - lastPress < DebounceMs) return;
             lastPress = now;
             Toggle();
+            if (dial != null && dial.Watching)
+            {
+                // Pressioni mai arrivate: si prova l'altra combinazione, una volta per call.
+                if (pressed || reopened || Settings.DialSeen) return;
+                reopened = true;
+                Settings.DialInCall = !Settings.DialInCall;
+                Task.Run(() => Settings.Save());
+                Log.Write("Nessuna pressione finora: call dichiarata alle cuffie " + (Settings.DialInCall ? "sì" : "no"));
+                Refresh();
+                return;
+            }
             // Chi usa lo scatto probabilmente ha premuto a vuoto: si ristabilisce il collegamento telefonico.
             // Una volta per call, per non disturbare l'audio di chi usa solo lo scatto.
             if (pressed || reopened || call == null) return;
@@ -366,7 +384,18 @@ namespace MuteController
                 volume = new VolumeWatcher(Settings.Headset, () => ui.BeginInvoke((Action)OnGesture));
             else if (!wantVolume && volume != null) { volume.Dispose(); volume = null; }
 
-            bool wantCall = Armed && Settings.CallSignal;
+            if (enabled && audio.HeadsetConnected && dial == null)
+                dial = new DialLink(DialLink.ConnectBluetooth, () => ui.BeginInvoke((Action)OnDial));
+            else if (!(enabled && audio.HeadsetConnected) && dial != null)
+            {
+                var old = dial;
+                dial = null;
+                Task.Run(() => old.Dispose());
+            }
+            if (dial != null) dial.Active = Armed;
+
+            // Letta la pressione dal canale cuffie, dichiarare la call potrebbe toglierle l'azione assegnata.
+            bool wantCall = Armed && Settings.CallSignal && (dial == null || !dial.Connected || Settings.DialInCall);
             if (wantCall && call == null)
             {
                 callRetryAt = clock.ElapsedMilliseconds + CallRetryMs;
@@ -436,6 +465,7 @@ namespace MuteController
             session?.Dispose();
             volume?.Dispose();
             call?.Dispose();
+            dial?.Dispose();
             // Mai lasciare il microfono muto senza l'app che lo segnala.
             try { Task.Run(() => Audio.RestoreMuted()).Wait(3000); }
             catch (AggregateException e) { Log.Write("Ripristino microfono: " + e.InnerException?.Message); }

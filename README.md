@@ -5,6 +5,8 @@ App per Windows 10/11 che, con le CMF Buds Pro 2 connesse via Bluetooth, usa la 
 - **uno scatto e subito uno indietro** (entro un secondo e mezzo): il volume torna dov'era. Se è già al massimo, parti girando verso il basso;
 - **una pressione** della rotella, anche con il microfono delle cuffie in uso.
 
+In call le Buds Pro 2 non inviano play/pausa al PC. Per questo l'app si collega al loro canale di configurazione (quello di Nothing X), durante la call assegna la pressione alla *modalità bassa latenza* e ne legge i cambi: ogni cambio è una pressione. A fine call rimette l'azione che c'era prima.
+
 - Agisce solo sul microfono: l'audio di sistema e il volume non vengono toccati.
 - Funziona con qualsiasi app di call (Teams, Zoom, Meet…), perché agisce sul microfono a livello di Windows. Per questo l'icona del microfono *dentro* l'app di call può restare "attiva".
 - Fuori dalle call la rotella fa quello che faceva prima.
@@ -21,6 +23,7 @@ A fine call (dopo 10 secondi senza app che usano il microfono) il microfono torn
 ## Se la pressione non fa nulla
 
 - Usa lo scatto avanti e indietro: non dipende dalla pressione.
+- Nel registro, a call iniziata, deve comparire **Canale cuffie: PRONTO**. Se compare *non disponibile*, chiudi Nothing X sul telefono: potrebbe occupare il canale.
 - **Pressione in modalità telefono**, nel menu, dichiara la call alle cuffie e usa il loro comando telefonico come toggle. Un'app di call che gestisce lo stesso comando potrebbe invece chiudere la call: provala prima in una call di prova e, se succede, disattivala.
 - Se le cuffie sono collegate anche al telefono, la pressione può andare al telefono: disattiva lì il Bluetooth e riprova.
 - **Registro in tempo reale** (doppio clic sull'icona): mostra ogni comando della rotella nel momento in cui arriva e cosa ne fa l'app. **Copia tutto** prepara il testo da incollare in una segnalazione.
@@ -43,4 +46,4 @@ GitHub Actions compila l'installer a ogni push e lo prova su Windows (`installer
 
 ## Riconoscimenti
 
-Il modo di ricevere la pressione dalla sessione multimediale è ispirato a [Dial Control](https://github.com/Yuvraj675/dial-control) (licenza MIT).
+Il modo di ricevere la pressione dalla sessione multimediale è ispirato a [Dial Control](https://github.com/Yuvraj675/dial-control) (licenza MIT). Il protocollo delle cuffie è documentato dai progetti [ear-web](https://github.com/radiance-project/ear-web) e [BudsLink](https://github.com/maniacx/BudsLink).

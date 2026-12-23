@@ -86,6 +86,7 @@ namespace MuteController
         public static string Friendly(string text) => text
             .Replace("hid:000B:0020:off", "RIAGGANCIA").Replace("hid:000B:0020", "SGANCIA")
             .Replace("hid:000B:002F", "MUTE CUFFIE").Replace("hid:000B:0021", "FLASH")
+            .Replace("Pulsante rotella", "PRESSIONE ROTELLA")
             .Replace("playpause", "PLAY/PAUSA").Replace("Pulsante pause", "Pulsante PAUSA").Replace("Pulsante play ", "Pulsante PLAY ");
 
         static Color ColorOf(string text)

@@ -16,6 +16,10 @@ namespace MuteController
 
         public static string Headset = "Buds Pro 2";
         public static bool Sounds = true, Gesture = true, CallSignal = true;
+        /// <summary>Azione originale della pressione, da rimettere nelle cuffie (0 = niente da ripristinare).</summary>
+        public static int DialAction;
+        /// <summary>Con il canale cuffie attivo, dichiarare anche la call. Cambia da solo se le pressioni non arrivano.</summary>
+        public static bool DialInCall, DialSeen;
         public static HashSet<string> Buttons = new HashSet<string>(DefaultButtons);
 
         public static void ResetButtons() { Buttons = new HashSet<string>(DefaultButtons); Save(); }
@@ -34,6 +38,9 @@ namespace MuteController
                     case "headset": Headset = value; break;
                     case "sounds": Sounds = value != "0"; break;
                     case "gesture": Gesture = value != "0"; break;
+                    case "dialaction": int.TryParse(value, out DialAction); break;
+                    case "dialincall": DialInCall = value == "1"; break;
+                    case "dialseen": DialSeen = value == "1"; break;
                     case "phonemode": CallSignal = value != "0"; break;
                     case "buttons":
                         Buttons = new HashSet<string>(value.Split(',').Select(b => b.Trim()).Where(b => b.Length > 0));
@@ -42,7 +49,11 @@ namespace MuteController
             }
         }
 
-        public static void Save() => File.WriteAllLines(FilePath, new[]
+        static readonly object Gate = new object();
+
+        public static void Save() { lock (Gate) File.WriteAllLines(FilePath, Lines(), Encoding.UTF8); }
+
+        static string[] Lines() => new[]
         {
             "# Parte del nome Bluetooth delle cuffie (vuoto = funziona con qualsiasi dispositivo)",
             "headset=" + Headset,
@@ -54,7 +65,11 @@ namespace MuteController
             "phonemode=" + (CallSignal ? "1" : "0"),
             "# Pulsanti che attivano e disattivano il microfono durante le call",
             "buttons=" + string.Join(",", Buttons),
-        }, Encoding.UTF8);
+            "# Usati dall'app per la pressione letta dalle cuffie: non modificare",
+            "dialaction=" + DialAction,
+            "dialincall=" + (DialInCall ? "1" : "0"),
+            "dialseen=" + (DialSeen ? "1" : "0"),
+        };
     }
 
     static class Log
