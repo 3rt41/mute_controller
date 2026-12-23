@@ -12,8 +12,8 @@ namespace MuteController
         public bool HeadsetConnected;
         /// <summary>Tutti i microfoni in uso sono disattivati, da noi o dalle cuffie stesse (HFP AT+VGM=0).</summary>
         public bool MicOff;
-        /// <summary>Livello più alto tra i microfoni in uso, da 0 a 1.</summary>
-        public float MicPeak;
+        /// <summary>Nomi dei microfoni in uso.</summary>
+        public string MicNames = "";
     }
 
     /// <summary>Accesso a Core Audio. Va usato da thread MTA (thread pool).</summary>
@@ -40,7 +40,7 @@ namespace MuteController
                 {
                     if (!HasActiveSession(d)) return;
                     state.MicInUse = true;
-                    state.MicPeak = Math.Max(state.MicPeak, Peak(d));
+                    state.MicNames += (state.MicNames == "" ? "" : ", ") + Name(d);
                     anyOn |= WithVolume(d, v =>
                     {
                         Check(v.GetMute(out bool m));
@@ -179,11 +179,24 @@ namespace MuteController
             finally { Release(sessions); Release(o); }
         }
 
-        static float Peak(IMMDevice device)
+        /// <summary>Misuratore del microfono delle cuffie, da chiudere con Close.</summary>
+        internal static object OpenMeter(string headsetName)
         {
-            Guid iid = typeof(IAudioMeterInformation).GUID;
-            Check(device.Activate(ref iid, ClsCtxAll, IntPtr.Zero, out object o));
-            try { Check(((IAudioMeterInformation)o).GetPeakValue(out float peak)); return peak; } finally { Release(o); }
+            object meter = null;
+            lock (Gate)
+                ForEachDevice(Capture, d =>
+                {
+                    if (meter != null || Name(d).IndexOf(headsetName, StringComparison.OrdinalIgnoreCase) < 0) return;
+                    Guid iid = typeof(IAudioMeterInformation).GUID;
+                    Check(d.Activate(ref iid, ClsCtxAll, IntPtr.Zero, out meter));
+                });
+            return meter ?? throw new InvalidOperationException("microfono delle cuffie non trovato");
+        }
+
+        internal static float Peak(object meter)
+        {
+            Check(((IAudioMeterInformation)meter).GetPeakValue(out float peak));
+            return peak;
         }
 
         static T WithVolume<T>(IMMDevice device, Func<IAudioEndpointVolume, T> f)
@@ -306,6 +319,14 @@ namespace MuteController
             [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, IntPtr c);
             [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
         }
+    }
+
+    sealed class MicLevel : IDisposable
+    {
+        readonly object meter;
+        public MicLevel(string headset) { meter = Audio.OpenMeter(headset); }
+        public float Read() => Audio.Peak(meter);
+        public void Dispose() => Audio.Close(meter);
     }
 
     /// <summary>Volume d'ascolto delle cuffie, tenuto aperto per letture frequenti.</summary>

@@ -19,23 +19,22 @@ namespace MuteController
     /// </summary>
     sealed class DialLink : IDisposable
     {
-        const int GetGestures = 0xC018, SetGesture = 0xF003, GetLatency = 0xC041, SetLatency = 0xF040;
-        const int GetNoise = 0xC01E, NoiseChanged = 0xE003, SetNoise = 0xF00F;
-        const byte Case = 4, None = 1, PlayPause = 2, Next = 9, NoiseControl = 10, LowLatency = 17, MuteMic = 25;
+        const int GetGestures = 0xC018, SetGesture = 0xF003, BatteryChanged = 0xE001, NoiseChanged = 0xE003;
+        const byte Case = 4, None = 1, VoiceAssistant = 11, MuteMic = 25, News = 31;
 
         /// <summary>
-        /// La rotella ha due tabelle, 1 = normale e 9 = in chiamata. In chiamata le cuffie ascoltano solo la doppia
-        /// (gesto 2) e la tripla pressione. L'azione ufficiale, MuteMic, spegne il microfono dentro le cuffie: Windows
-        /// e l'app di call non lo sanno. Serve quindi un'azione che il PC possa rilevare, così il microfono lo
-        /// spegne l'app: si provano queste, e si ricorda la prima che arriva.
+        /// Voci "tabella-gesto": tabella 1 = normale, 9 = in chiamata; gesto 1 = pressione, 2 = doppia. In chiamata le
+        /// cuffie accettano molte azioni ma ne eseguono poche (non bassa latenza, rumore e tasti multimediali: provate
+        /// sulle cuffie vere). L'azione ufficiale, MuteMic, funziona ma spegne il microfono dentro le cuffie senza
+        /// avvisare il PC: la completa MicMeter. Prima si provano le azioni che per funzionare devono avvisare un'app.
         /// </summary>
-        const string DoublePress = "9-2";
-        static readonly byte[] Candidates = { LowLatency, NoiseControl, Next, PlayPause };
-        public const int MaxSearches = 3;
+        static readonly string[] Slots = { "9-2", "1-1", "1-2" };
+        static readonly byte[] Candidates = { News, VoiceAssistant };
+        const int MaxSearches = 2;
         /// <summary>Tempo concesso per premere, per ogni azione provata.</summary>
         public static int TrialMs = 8000;
 
-        const int ReplyMs = 700, Attempts = 4, PollMs = 40, RetryMs = 5000;
+        const int ReplyMs = 700, Attempts = 4, RetryMs = 5000;
         public const int Roads = 3;
 
         /// <summary>
@@ -43,8 +42,8 @@ namespace MuteController
         /// Il terzo valore dice se numerare i messaggi.
         /// </summary>
         static readonly byte[][] Headers = { new byte[] { 0x60, 0x01, 1 }, new byte[] { 0x20, 0x01, 0 }, new byte[] { 0x20, 0x51, 0 } };
-        /// <summary>Domande con cui si presentano gli altri programmi: batteria, protocollo, modello, bassa latenza.</summary>
-        static readonly int[] Greeting = { 0xC007, 0xC001, 0xF001, 0xC01C, GetLatency };
+        /// <summary>Domande con cui si presentano gli altri programmi: batteria, protocollo, modello.</summary>
+        static readonly int[] Greeting = { 0xC007, 0xC001, 0xF001, 0xC01C };
 
         readonly Func<int, Stream> connect;
         readonly Action onPress;
@@ -58,11 +57,15 @@ namespace MuteController
         byte[] reply, header = Headers[0];
         byte sequence;
         volatile bool stopped, active, lost, watching, answered, confirmed;
-        volatile int latency = -1, noise = -1, noiseChanged, trial;
+        volatile int push;
+        volatile bool internalMute;
 
         public volatile bool Connected;
         /// <summary>La pressione è assegnata e lo stato viene letto.</summary>
         public bool Watching => watching;
+
+        /// <summary>La doppia pressione spegne il microfono dentro le cuffie: il PC non riceve nulla.</summary>
+        public bool InternalMute => internalMute;
 
         /// <summary>Vero durante le call.</summary>
         public bool Active { get => active; set { if (active == value) return; active = value; wake.Set(); } }
@@ -143,115 +146,84 @@ namespace MuteController
 
         void Watch()
         {
-            latency = Value(Request(GetLatency));
-            noise = NoiseValue(Request(GetNoise));
-            int latencyBefore = latency, noiseBefore = noise;
             var table = Table();
             Log.Write("Canale cuffie: comandi attuali " + string.Join(" ", table.Select(p => p.Key + "=" + p.Value)));
             if (Settings.DialSaved == "")
             {
                 // Una voce che non esiste ancora si riporta a "nessuna azione".
-                Settings.DialSaved = DoublePress + "=" + (table.TryGetValue(DoublePress, out byte saved) ? saved : None);
+                Settings.DialSaved = string.Join(",", Slots.Select(k => k + "=" + (table.TryGetValue(k, out byte saved) ? saved : None)));
                 Settings.Save();
             }
             try
             {
-                if (Settings.DialPress != 0) { if (Use((byte)Settings.DialPress)) { Log.Write("Canale cuffie: PRONTO, premi 2 volte la rotella"); Poll(-1, noiseBefore); return; } }
-                else if (Settings.DialSearches < MaxSearches && FindAction(noiseBefore)) return;
+                push = Settings.DialPush;
+                bool guide = Settings.DialPress == 0 && Settings.DialSearches < MaxSearches;
+                if (Settings.DialPress != 0)
+                {
+                    if (Use((byte)Settings.DialPress)) { Log.Write("Canale cuffie: PRONTO, premi la rotella"); Wait(-1); return; }
+                }
+                else if (Settings.DialSearches < MaxSearches && FindAction()) return;
                 if (!active || stopped) return;
-                Use(MuteMic);
-                Log.Write("Canale cuffie: doppia pressione = microfono spento dalle cuffie (l'app di call non lo vede)");
-                Poll(-1, noiseBefore);
+                bool accepted = Use(MuteMic);
+                watching = false;
+                internalMute = accepted;
+                if (accepted) Log.Write("Canale cuffie: PRONTO, 2 pressioni = microfono spento dalle cuffie");
+                if (accepted && guide) onPrompt("Ora premi 2 volte e aspetta");
+                Wait(-1);
             }
             finally
             {
-                watching = false;
-                trial = 0;
-                if (!lost)
-                {
-                    if (latency != latencyBefore && latencyBefore >= 0) Request(SetLatency, (byte)(latencyBefore == 1 ? 1 : 2), 0); // 1 = accesa, 2 = spenta
-                    if (noise != noiseBefore && noiseBefore >= 0) Request(SetNoise, 1, (byte)noiseBefore, 0);
-                    Restore();
-                }
+                watching = internalMute = false;
+                if (!lost) Restore();
             }
         }
 
         /// <summary>Prova le azioni una alla volta. Vero = trovata, e la call è finita usandola.</summary>
-        bool FindAction(int noiseBefore)
+        bool FindAction()
         {
             for (int i = 0; i < Candidates.Length && active && !stopped; i++)
             {
                 byte action = Candidates[i];
                 confirmed = false;
+                push = 0;
                 if (!Use(action)) continue;
                 Log.Write($"Canale cuffie: premi 2 volte la rotella (prova {i + 1} di {Candidates.Length}, azione {action})");
                 onPrompt($"Premi 2 volte la rotella ({i + 1}/{Candidates.Length})");
-                if (!Poll(TrialMs, noiseBefore)) continue;
+                if (!Wait(TrialMs)) continue;
                 Settings.DialPress = action;
+                Settings.DialPush = push;
                 Settings.Save();
-                Log.Write("Canale cuffie: TROVATA, la doppia pressione arriva (azione " + action + ")");
-                Poll(-1, noiseBefore);
+                Log.Write("Canale cuffie: TROVATA, la pressione arriva (azione " + action + ", avviso " + push.ToString("X4") + ")");
+                Wait(-1);
                 return true;
             }
             if (active && !stopped) { Settings.DialSearches++; Settings.Save(); }
             return false;
         }
 
-        /// <summary>Assegna l'azione alla doppia pressione. Falso = le cuffie non l'hanno accettata.</summary>
+        /// <summary>Assegna l'azione alla pressione. Falso = le cuffie non l'hanno accettata.</summary>
         bool Use(byte action)
         {
             watching = false;
-            trial = 0;
-            Assign(DoublePress, action);
-            bool accepted = Table().TryGetValue(DoublePress, out byte now) && now == action;
+            foreach (string slot in action == MuteMic ? Slots.Take(1) : Slots) Assign(slot, action);
+            bool accepted = Table().TryGetValue(Slots[0], out byte now) && now == action;
             if (!accepted) Log.Write("Canale cuffie: azione " + action + " rifiutata");
-            trial = accepted ? action : 0;
             watching = accepted;
             return accepted;
         }
 
-        /// <summary>Legge lo stato fino a fine call o, con un limite, finché arriva una pressione (vero).</summary>
-        bool Poll(int limit, int noiseBefore)
+        /// <summary>Attende la fine della call o, con un limite, una pressione (vero).</summary>
+        bool Wait(int limit)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (active && !stopped && !lost)
             {
                 if (limit >= 0 && confirmed) return true;
                 if (limit >= 0 && clock.ElapsedMilliseconds > limit) return false;
-                if (trial == LowLatency) Request(GetLatency); // il confronto è in Received: vale anche per gli avvisi spontanei
-                else if (trial == NoiseControl)
-                {
-                    Request(GetNoise);
-                    // La pressione ha cambiato il controllo del rumore: rilevata, si rimette com'era.
-                    if (noise != noiseBefore && noiseBefore >= 0 && Environment.TickCount - noiseChanged > 500)
-                    {
-                        watching = false;
-                        Request(SetNoise, 1, (byte)noiseBefore, 0);
-                        Request(GetNoise);
-                        watching = true;
-                    }
-                }
-                else { wake.WaitOne(200); continue; }
-                Thread.Sleep(PollMs);
+                wake.WaitOne(200);
             }
             return confirmed;
         }
-
-        /// <summary>
-        /// Vero se il pulsante multimediale ricevuto da Windows è la doppia pressione, assegnata a quell'azione.
-        /// </summary>
-        public bool Owns(string id)
-        {
-            bool next = id == "next" || id == "hid:000C:00B5", play = id == "playpause" || id == "play" || id == "pause" || id == "hid:000C:00CD";
-            if (!(trial == Next && next || trial == PlayPause && play)) return false;
-            confirmed = true;
-            wake.Set();
-            return true;
-        }
-
-        static int NoiseValue(byte[] payload) => payload.Length > 1 ? payload[1] : -1;
-
-        static int Value(byte[] payload) => payload.Length > 0 ? payload[0] : -1;
 
         /// <summary>Azioni della rotella: "tabella-gesto" -> azione.</summary>
         SortedDictionary<string, byte> Table()
@@ -315,30 +287,15 @@ namespace MuteController
                 expected = command == awaited;
                 if (expected) { reply = payload; Monitor.Pulse(replyGate); }
             }
-            int source = command | 0x8000;
-            if (source == GetLatency)
-            {
-                int value = Value(payload);
-                if (value < 0 || value == latency) return;
-                latency = value;
-                Pressed(LowLatency);
-            }
-            else if (source == GetNoise || source == NoiseChanged)
-            {
-                int value = NoiseValue(payload);
-                if (value < 0 || value == noise) return;
-                noise = value;
-                noiseChanged = Environment.TickCount;
-                Pressed(NoiseControl);
-            }
-            else if (!expected) Log.Write($"Messaggio cuffie {command:X4}: {BitConverter.ToString(payload)}");
-        }
-
-        void Pressed(byte action)
-        {
-            if (!watching || trial != action) return;
+            if (expected) return;
+            Log.Write($"Messaggio cuffie {command:X4}: {BitConverter.ToString(payload)}");
+            // Un avviso spontaneo (bit 15) mentre si attende la pressione: è lei, se non è batteria o rumore.
+            if (!watching || (command & 0x8000) == 0 || command == BatteryChanged || command == NoiseChanged) return;
+            if (push == 0) push = command;
+            if (command != push) return;
             confirmed = true;
             onPress();
+            wake.Set();
         }
 
         void Read(object source)

@@ -92,8 +92,8 @@ namespace MuteController
         long lastReclaim, sessionRetryAt, callRetryAt;
         string lastOwner;
         AudioState audio = new AudioState();
-        int silentPolls;
-        bool silent;
+        MicMeter meter;
+        volatile bool budsMuted;
         bool polling, inCall, muted, learning, pressed, reopened, enabled = true;
         readonly Stopwatch clock = Stopwatch.StartNew();
         long lastPress = -DebounceMs, lastMicUse;
@@ -118,7 +118,7 @@ namespace MuteController
             menu.Items.Add(Check("Avvia con Windows", AutoStart, v => AutoStart = v));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Impara pulsante…", null, (s, e) => StartLearning());
-            menu.Items.Add("Cerca di nuovo la doppia pressione (dalla prossima call)", null, (s, e) => { Settings.DialPress = Settings.DialSearches = 0; Settings.Save(); });
+            menu.Items.Add("Cerca di nuovo la pressione (dalla prossima call)", null, (s, e) => { Settings.DialPress = Settings.DialSearches = 0; Settings.Save(); });
             menu.Items.Add("Ripristina pulsanti predefiniti", null, (s, e) => Settings.ResetButtons());
             menu.Items.Add("Apri impostazioni (riavvia dopo la modifica)", null, (s, e) => Open(Settings.FilePath));
             menu.Items.Add(new ToolStripSeparator());
@@ -149,11 +149,10 @@ namespace MuteController
                 if (next.HeadsetConnected != audio.HeadsetConnected)
                     Log.Write(next.HeadsetConnected ? "Cuffie connesse" : "Cuffie non connesse");
                 audio = next;
-                TraceSilence(next);
                 if (next.MicInUse)
                 {
                     lastMicUse = clock.ElapsedMilliseconds;
-                    if (!inCall) { inCall = true; reclaims = 0; pressed = reopened = false; lastOwner = null; Log.Write("Microfono in uso: call iniziata"); }
+                    if (!inCall) { inCall = true; reclaims = 0; pressed = reopened = false; lastOwner = null; Log.Write("Call iniziata, microfono in uso: " + next.MicNames); }
                 }
                 else if (inCall && clock.ElapsedMilliseconds - lastMicUse > CallEndGraceMs)
                 {
@@ -221,8 +220,7 @@ namespace MuteController
             }
             if (phone && id == OnHook) RenewCall(); // dopo lo sgancio la call risulta già aperta
             if (id == "volume") return false;
-            bool pressedTwice = Armed && dial != null && dial.Owns(id);
-            bool ours = learning || pressedTwice || (Armed && (phone || id == "rotella" || Settings.Buttons.Contains(id)));
+            bool ours = learning || (Armed && (phone || id == "rotella" || Settings.Buttons.Contains(id)));
             // Il log su disco non deve rallentare l'hook di tastiera.
             Task.Run(() => Log.Write($"Pulsante {id} ({source}){(ours ? "" : " ignorato")}"));
             if (!ours) return false;
@@ -321,18 +319,19 @@ namespace MuteController
 
         void Announce()
         {
-            osd.Say(muted ? "Microfono DISATTIVATO" : "Microfono ATTIVATO", muted ? Color.Firebrick : Color.SeaGreen);
-            if (Settings.Sounds) new SoundPlayer(new MemoryStream(Wav.Tone(muted ? 330 : 660, 130))).Play();
+            bool off = muted || budsMuted;
+            osd.Say(off ? "Microfono DISATTIVATO" : "Microfono ATTIVATO", off ? Color.Firebrick : Color.SeaGreen);
+            if (Settings.Sounds) new SoundPlayer(new MemoryStream(Wav.Tone(off ? 330 : 660, 130))).Play();
         }
 
-        /// <summary>Il mute fatto dentro le cuffie non cambia nulla in Windows: si riconosce dal silenzio assoluto.</summary>
-        void TraceSilence(AudioState now)
+        /// <summary>Le cuffie hanno spento o riacceso il loro microfono: lo si comunica all'app di call.</summary>
+        void OnHeadsetMute(bool off)
         {
-            if (!now.MicInUse || now.MicOff) { silentPolls = 0; silent = false; return; }
-            silentPolls = now.MicPeak < 0.0005f ? silentPolls + 1 : 0;
-            if (silent == silentPolls >= 2) return;
-            silent = !silent;
-            Log.Write(silent ? "Dal microfono arriva silenzio (" + now.MicPeak.ToString("0.000000") + "): spento dalle cuffie?" : "Dal microfono arriva audio (" + now.MicPeak.ToString("0.000000") + ")");
+            if (!Armed || budsMuted == off) return;
+            budsMuted = off;
+            CallMute.Toggle();
+            Announce();
+            Refresh();
         }
 
         async void EndMute()
@@ -393,6 +392,11 @@ namespace MuteController
             }
             if (dial != null) dial.Active = Armed;
 
+            bool wantMeter = Armed && dial != null && dial.InternalMute;
+            if (wantMeter && meter == null)
+                meter = new MicMeter(Settings.Headset, () => muted, off => ui.BeginInvoke((Action)(() => OnHeadsetMute(off))));
+            else if (!wantMeter && meter != null) { meter.Dispose(); meter = null; budsMuted = false; }
+
             bool wantCall = Armed && Settings.CallSignal;
             if (wantCall && call == null)
             {
@@ -407,12 +411,13 @@ namespace MuteController
                 Task.Run(() => old.Dispose());
             }
 
-            tray.Icon = !Armed ? idleIcon : muted ? mutedIcon : liveIcon;
+            bool off = muted || budsMuted;
+            tray.Icon = !Armed ? idleIcon : off ? mutedIcon : liveIcon;
             status.Text = !enabled ? "Disattivato"
                 : !audio.HeadsetConnected ? "Cuffie \"" + Settings.Headset + "\" non connesse"
                 : !inCall ? "In attesa di una call"
-                : muted ? "In call: microfono DISATTIVATO" : "In call: microfono attivo";
-            live?.ShowState(status.Text, !Armed ? Color.DimGray : muted ? Color.Firebrick : Color.SeaGreen);
+                : off ? "In call: microfono DISATTIVATO" : "In call: microfono attivo";
+            live?.ShowState(status.Text, !Armed ? Color.DimGray : off ? Color.Firebrick : Color.SeaGreen);
             string tip = "Mute Controller - " + status.Text;
             tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
         }
@@ -464,6 +469,7 @@ namespace MuteController
             volume?.Dispose();
             call?.Dispose();
             dial?.Dispose();
+            meter?.Dispose();
             // Mai lasciare il microfono muto senza l'app che lo segnala.
             try { Task.Run(() => Audio.RestoreMuted()).Wait(3000); }
             catch (AggregateException e) { Log.Write("Ripristino microfono: " + e.InnerException?.Message); }
